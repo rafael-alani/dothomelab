@@ -231,6 +231,30 @@ class ScheduleTests(unittest.TestCase):
         self.instagram.assert_not_called()
         self.assertEqual(self.state()['next_fetch_after'], 103600)
 
+    def test_shared_fallback_drains_next_batch_without_claiming_full_success(self):
+        from inventory import SignInRequired
+        config = json.loads((self.support / 'config.json').read_text())
+        config['yaay_share_url'] = 'https://yaaytravel.com/s/?sc=fixture'
+        (self.support / 'config.json').write_text(json.dumps(config))
+        self.state(daily_mode=True, next_fetch_after=186400, yaay_retry_after=103600)
+        (self.support / 'yaay-share-updated').touch()
+        self.yaay.side_effect = SignInRequired('yaay_needs_sign_in')
+        self.pending = [{'source_key': f'instagram:{i}', 'url': f'https://example.invalid/{i}'} for i in range(2)]
+        self.transport.put.return_value = {'id': 'a' * 64}
+        partial = {'status': 'partial', 'gaps': ['private_and_unfiled_saves_not_verified']}
+        with patch('worker.collect_shared', return_value=(partial, {})) as shared:
+            run(self.support, 1)
+            self.assertFalse((self.support / 'yaay-share-updated').exists())
+            self.assertEqual(self.state()['next_fetch_after'], 100060)
+            self.assertEqual(self.state()['yaay_retry_after'], 0)
+            self.clock.return_value = 100060
+            run(self.support, 1)
+            self.assertEqual(shared.call_count, 2)
+        self.assertEqual(self.download.call_count, 2)
+        self.instagram.assert_not_called()
+        self.assertNotIn('last_success', self.state())
+        self.assertIn('private and unfiled', ' '.join(self.state()['issues']))
+
     def test_yaay_failure_does_not_delay_instagram_checkpoint_continuation(self):
         from inventory import SignInRequired
         self.state(daily_mode=True, next_fetch_after=1, instagram_scan=1)

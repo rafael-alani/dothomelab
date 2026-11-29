@@ -261,6 +261,9 @@ a card never deletes the original.
 status. Retrieval drains backlogs in recurring batches while the Mac is awake,
 then switches to daily inventories. Failed scans remain visibly incomplete and
 retry after an hour; Instagram can continue while Yaay needs reconnection.
+When an existing Yaay share link is configured, its shared collections continue
+retrieving without login. Status still warns that private and unfiled saves have
+not been verified; older saved references remain available.
 **Reference Boards: Reconnect saved sources** opens the
 collector browser for renewed sign-in; closing it resumes automatic retrieval. It does not wait for a board to
 open. An overdue daily fetch runs on the next awake check; the Mac is not woken.

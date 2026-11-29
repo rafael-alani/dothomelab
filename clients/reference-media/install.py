@@ -15,6 +15,7 @@ def main():
     p.add_argument('--vault', type=Path)
     p.add_argument('--host')
     p.add_argument('--instagram-saved-url')
+    p.add_argument('--yaay-share-url', help='Existing Yaay board share link; enables partial public-profile fallback.')
     p.add_argument('--enable', action='store_true')
     a = p.parse_args()
     os.umask(0o077)
@@ -60,7 +61,12 @@ def main():
         subprocess.run([str(python), '-m', 'pip', 'install', '--disable-pip-version-check', '-r', str(release / 'requirements.txt')], check=True, stdout=subprocess.DEVNULL)
     if config.exists():
         shutil.copyfile(config, support / ('config.before-' + revision[:12] + '.json'))
-    config.write_text(json.dumps({'host': a.host, 'vault': str(a.vault.resolve()), 'instagram_saved_url': a.instagram_saved_url}))
+    settings = {'host': a.host, 'vault': str(a.vault.resolve()), 'instagram_saved_url': a.instagram_saved_url}
+    if a.yaay_share_url or existing.get('yaay_share_url'):
+        settings['yaay_share_url'] = a.yaay_share_url or existing['yaay_share_url']
+    config.write_text(json.dumps(settings))
+    if settings.get('yaay_share_url') != existing.get('yaay_share_url'):
+        (support / 'yaay-share-updated').touch()
     plist = Path.home() / 'Library/LaunchAgents/media.rafael.reference-collector.plist'
     plist.parent.mkdir(parents=True, exist_ok=True)
     label = 'media.rafael.reference-collector'

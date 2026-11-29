@@ -11,6 +11,8 @@ operational authorization. Use [operations](../operations.md) for a current task
 
 ## Focused follow-ups
 
+- [Yaay retrieval alternatives — 2026-11-30](2026-11-30-yaay-retrieval-research.md)
+
 - [Reference collector recovery — 2026-11-29](2026-11-29-reference-collector-recovery.md)
 
 - [Branchline preview startup and admin acceptance — 2026-11-24](2026-11-24-branchline-startup-timeout.md)

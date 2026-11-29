@@ -18,6 +18,7 @@ from instagram import advance, atomic_json
 from inventory import empty_document, SignInRequired
 from publish import publish
 from transport import Transport
+from yaay_api import collect_shared
 
 
 def thumbnail(file, target):
@@ -119,10 +120,12 @@ def run(support, batch, collection=None, finish=False):
     now = time.time()
     renewed = support / 'session-renewed'
     reconnect = renewed.exists()
+    shared_marker = support / 'yaay-share-updated'
+    shared_changed = shared_marker.exists()
     due = state.get('next_fetch_after', 0)
     if state.get('issues'):
         due = min(due, state.get('last_attempt', 0) + 3600)
-    if not (collection or finish or reconnect) and now < due:
+    if not (collection or finish or reconnect or shared_changed) and now < due:
         return  # No SSH, browser, source requests or vault writes between daily runs.
     if state.get('issues') and state.get('last_attempt') and state.get('last_success', 0) >= state['last_attempt']:
         state.pop('last_success', None)  # Older workers marked failed scans successful.
@@ -146,6 +149,8 @@ def run(support, batch, collection=None, finish=False):
         raise ValueError('local_vault_unavailable')
     transport = Transport(config['host'], support / 'ingest-key')
     transport.request({'action': 'status'})  # Fail before downloading when offline.
+    if shared_changed:
+        shared_marker.unlink()
     selected_keys = collection_keys(transport.request({'action': 'catalog'}), collection) if collection else None
     def publish_status():
         atomic_json(state_path, state)
@@ -156,17 +161,28 @@ def run(support, batch, collection=None, finish=False):
         context = fresh_context(browser)
         cookies = browser.cookies('https://www.instagram.com/')
         try:
-            scan_yaay = not collection and (reconnect or finish or daily or state.get('catching_up') or time.time() - state.get('yaay_scan', 0) > 3600)
-            if scan_yaay and (reconnect or time.time() >= state.get('yaay_retry_after', 0)):
+            scan_yaay = not collection and (reconnect or shared_changed or finish or daily or state.get('catching_up') or time.time() - state.get('yaay_scan', 0) > 3600)
+            if scan_yaay and (reconnect or shared_changed or time.time() >= state.get('yaay_retry_after', 0)):
                 issue_start = len(state['issues'])
+                shared_scan = False
                 try:
-                    document, media = collect_yaay(context)
+                    try:
+                        document, media = collect_yaay(context)
+                    except SignInRequired:
+                        if not config.get('yaay_share_url'):
+                            raise
+                        document, media = collect_shared(context, config['yaay_share_url'])
+                        shared_scan = True
+                    if document['status'] == 'needs_sign_in' and config.get('yaay_share_url'):
+                        document, media = collect_shared(context, config['yaay_share_url'])
+                        shared_scan = True
                     submit(transport, document)
                     atomic_json(support / 'yaay-inventory.json', document)
                     if document['status'] == 'complete':
                         state['yaay_scan'] = time.time()
                     else:
-                        state['issues'].extend('Yaay: ' + issue for issue in document['gaps'])
+                        state['issues'].extend('Yaay shared collections updated; sign-in is still needed to verify private and unfiled saves.'
+                            if issue == 'private_and_unfiled_saves_not_verified' else 'Yaay: ' + issue for issue in document['gaps'])
                         if document['status'] == 'needs_sign_in':
                             state['issues'].append('Yaay needs sign-in in the collector browser.')
                 except Exception as error:
@@ -175,7 +191,7 @@ def run(support, batch, collection=None, finish=False):
                     failed['status'] = 'needs_sign_in' if isinstance(error, SignInRequired) else 'failed'
                     submit(transport, failed)
                 state['yaay_issues'] = state['issues'][issue_start:]
-                state['yaay_retry_after'] = time.time() + 3600 if state['yaay_issues'] else 0
+                state['yaay_retry_after'] = time.time() + 3600 if state['yaay_issues'] and not shared_scan else 0
             elif not collection:
                 state['issues'].extend(state.get('yaay_issues', []))
             checkpoint = support / 'instagram-scan.json'

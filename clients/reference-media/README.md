@@ -101,8 +101,17 @@ python3 clients/reference-media/install-obsidian.py \
   --vault /absolute/path/to/local-vault --archive /Volumes/Media/references
 ```
 
+An existing board share link can be enrolled with `--yaay-share-url` during
+installation. If Yaay needs sign-in, the collector reads that shared board and
+its visible public profile, then downloads native media through the same
+scheduled acquisition flow. This needs no Yaay session. The share link stays in
+private operator configuration; never put it or media URLs in Git. No board is
+made public by the collector. The fallback always reports partial coverage:
+private/unfiled saves and removals cannot be verified, and existing global
+All saved/Unfiled ordering is retained. Sign-in is still needed for full coverage.
+
 For an existing collector, `python3 clients/reference-media/install.py --enable`
-reuses its private configuration. This Mac-only update needs no server contact
+reuses its private configuration, including the optional share link. This Mac-only update needs no server contact
 or endpoint deployment and preserves the inventory checkpoint and download queue.
 
 Enable Reference Boards in Community plugins once; toggle it off/on after an

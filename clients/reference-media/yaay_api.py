@@ -8,6 +8,7 @@ import json
 import shlex
 import subprocess
 import re
+from urllib.parse import parse_qs, urlsplit
 from inventory import SignInRequired, yaay_document
 
 ENDPOINT = 'https://yaaytravel.com/graphql'
@@ -121,4 +122,42 @@ def collect(context):
         'source_counts': {'boards': len(boards), 'saved': len(saved)}}
     if not document['gaps']:
         document['status'] = 'complete'
+    return document, media
+
+
+def collect_shared(context, share_url):
+    """Read the user's shared board/profile without certifying their private library."""
+    link = urlsplit(share_url)
+    codes = parse_qs(link.query).get('sc', [])
+    if (link.scheme != 'https' or link.netloc != 'yaaytravel.com' or link.path != '/s/'
+            or len(codes) != 1 or not re.fullmatch(r'[A-Za-z0-9_-]{1,100}', codes[0])):
+        raise ValueError('invalid_yaay_share_link')
+    expanded = request(context, '''query($code:String!){share{
+        expandShortLink(shortCode:$code){expandedUrl}}}''', {'code': codes[0]}, token='')
+    target = urlsplit(expanded['share']['expandShortLink']['expandedUrl'])
+    parameters = parse_qs(target.query)
+    if (target.scheme != 'https' or target.netloc != 'yaaytravel.com' or target.path != '/boards/public/'
+            or len(parameters.get('boardId', [])) != 1 or len(parameters.get('profileId', [])) != 1):
+        raise ValueError('yaay_share_is_not_a_board')
+    fields = BOARD.replace('items { id savedId weight note url attachmentUrl deletedAt }',
+                           'items { id savedId weight note url attachmentUrl deletedAt savedData { ' + SAVED + ' } }')
+    query = '''query($board:BoardId!,$profile:PublicUserId!){
+        board{public{board(boardId:$board,viaProfileId:$profile){%s}}}
+        user{public(by:{id:$profile}){boards{%s}}}}''' % (fields, fields)
+    result = request(context, query, {'board': parameters['boardId'][0],
+                                     'profile': parameters['profileId'][0]}, token='')
+    boards = {b['id']: b for b in result['user']['public']['boards']}
+    shared = result['board']['public']['board']
+    boards[shared['id']] = shared
+    saved = {i['savedData']['id']: i['savedData'] for b in boards.values()
+             for g in b['groups'] if not g.get('deletedAt')
+             for i in g['items'] if not i.get('deletedAt')}
+    document, media = yaay_document(boards, saved)
+    # Public visibility cannot determine global ordering, unfiled saves or removals.
+    document['collections'] = [c for c in document['collections'] if c['id'] not in {'all', 'unfiled'}]
+    document['memberships'] = [m for m in document['memberships'] if m['collection_id'] not in {'all', 'unfiled'}]
+    document['gaps'].append('private_and_unfiled_saves_not_verified')
+    document['completion'] = {'authenticated': False, 'roots_complete': False,
+        'method': 'shared-profile', 'source_counts': {'boards': len(boards), 'saved': len(saved)},
+        'visited_collections': len(document['collections'])}
     return document, media

@@ -1,5 +1,13 @@
 # Project status
 
+Researched **2026-11-30**: [Yaay retrieval alternatives](evidence/2026-11-30-yaay-retrieval-research.md)
+verifies that the supplied Cooking share link exposes the requested persimmon
+mochi video. All 14 Cooking videos return MP4 headers; the linked public profile
+exposes 85 saves on 21 boards, including eight new to the archive inventory.
+A collector fallback keeps that scope explicitly partial and preserves older
+records. Scheduled full-file acquisition is the next acceptance check; private
+and unfiled library access remains unverified.
+
 Verified **2026-11-30**: [Reference collector recovery](evidence/2026-11-29-reference-collector-recovery.md)
 archives all 1,258 current Instagram saves through the normal scheduled flow,
 including two missing posts. All 27 source grids, 2,533 memberships, ordered
