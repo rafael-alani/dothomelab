@@ -104,8 +104,16 @@ def main():
         link.unlink()
     link.symlink_to(target)
     link.replace(current)
+    gateway_source = HERE / 'gateway.mjs'
+    gateway_directory = Path('/opt/branchline-gateway') / hashlib.sha256(gateway_source.read_bytes()).hexdigest()
+    gateway_directory.mkdir(parents=True, exist_ok=True)
+    installed_gateway = gateway_directory / 'gateway.mjs'
+    if installed_gateway.exists() and installed_gateway.read_bytes() != gateway_source.read_bytes():
+        raise RuntimeError('Immutable gateway changed')
+    shutil.copyfile(gateway_source, installed_gateway)
     for name in ['dothomelab-branchline-preview.service', 'dothomelab-branchline-gateway.service']:
-        shutil.copyfile(HERE / name, Path('/etc/systemd/system') / name)
+        text = (HERE / name).read_text().replace('/opt/dothomelab/hosts/staging/branchline/gateway.mjs', str(installed_gateway))
+        (Path('/etc/systemd/system') / name).write_text(text)
     subprocess.run(['systemctl', 'daemon-reload'], check=True)
     subprocess.run(['systemctl', 'enable', '--now', 'dothomelab-branchline-preview.service', 'dothomelab-branchline-gateway.service'], check=True)
     subprocess.run(['systemctl', 'restart', 'dothomelab-branchline-preview.service', 'dothomelab-branchline-gateway.service'], check=True)
@@ -132,6 +140,10 @@ def main():
             client.close()
             gateway.close()
     print(f'Installed native preview runner {sha} and recipe {revision}')
+    migration_bundle = ROOT.parent / 'branchline-artifacts/labrador-migration/artifacts/manifest.json'
+    migration_workspace = ROOT / 'workspace/repositories/local-labracore/graph.json'
+    if (ROOT / 'migration-runner.json').exists() or (migration_bundle.exists() and migration_workspace.exists()):
+        subprocess.run(['python3', str(HERE / 'install-migration-runner.py')], check=True)
 
 
 if __name__ == '__main__':

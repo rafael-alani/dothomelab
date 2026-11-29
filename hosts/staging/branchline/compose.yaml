@@ -11,6 +11,7 @@ services:
     environment:
       BRANCHLINE_ORIGIN: https://branchline.staging.rafael.media
       BRANCHLINE_PREVIEW_SOCKET: /run/branchline-preview/runner.sock
+      BRANCHLINE_PREVIEW_SOCKETS: '{"local-labracore":"/run/branchline-preview/migration.sock"}'
     ports:
       - 192.168.0.114:8086:4317
     volumes:

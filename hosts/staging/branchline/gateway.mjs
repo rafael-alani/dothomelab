@@ -2,22 +2,31 @@ import http from 'node:http';
 import net from 'node:net';
 import { fileURLToPath } from 'node:url';
 
-export function createGateway({ socketPath = '/run/branchline-preview/runner.sock', targetHost = '192.168.0.114' } = {}) {
+export function createGateway({ socketPath = '/run/branchline-preview/runner.sock', socketPaths = [socketPath], targetHost = '192.168.0.114' } = {}) {
 
 async function target(req) {
   const match = /^bl-(\d{5})\.staging\.rafael\.media(?::443)?$/.exec(req.headers.host || '');
   if (!match) throw new Error('Unknown preview hostname');
   const port = Number(match[1]);
-  const state = await new Promise((resolve, reject) => {
+  const states = await Promise.allSettled(socketPaths.map(socketPath => new Promise((resolve, reject) => {
     const request = http.get({ socketPath, path: '/state', timeout: 3000 }, response => {
       const chunks = [];
       response.on('data', chunk => chunks.push(chunk));
-      response.on('end', () => { try { resolve(JSON.parse(Buffer.concat(chunks))); } catch (error) { reject(error); } });
+      response.on('end', () => {
+        try {
+          if (response.statusCode !== 200) throw new Error('Runner state unavailable');
+          const state = JSON.parse(Buffer.concat(chunks));
+          if (!Array.isArray(state?.environments)) throw new Error('Invalid runner state');
+          resolve(state);
+        } catch (error) { reject(error); }
+      });
     });
     request.on('timeout', () => request.destroy(new Error('Runner timeout')));
     request.on('error', reject);
-  });
-  if (!state.environments?.some(env => env.port === port && ['ready', 'running', 'starting'].includes(env.status))) {
+  })));
+  const matches = states.flatMap(result => result.status === 'fulfilled' ? result.value.environments || [] : [])
+    .filter(env => env.port === port && ['ready', 'running', 'starting'].includes(env.status));
+  if (matches.length !== 1) {
     throw new Error('Preview is not running');
   }
   return port;
@@ -55,4 +64,6 @@ server.on('upgrade', async (req, socket, head) => {
 return server;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) createGateway().listen(8087, '192.168.0.114');
+if (process.argv[1] === fileURLToPath(import.meta.url)) createGateway({
+  socketPaths: JSON.parse(process.env.BRANCHLINE_GATEWAY_SOCKETS || '["/run/branchline-preview/runner.sock"]'),
+}).listen(8087, '192.168.0.114');

@@ -6,6 +6,8 @@ classes. Both applications are compiled from source; project Gradle repositories
 and the original Dockerfile's GitLab clone are never contacted.
 """
 from pathlib import Path
+from contextlib import contextmanager
+import fcntl
 import hashlib
 import json
 import os
@@ -30,6 +32,14 @@ SELECT LAST_INSERT_ID(), 'admin1', 'Admin 1', 900001, 'admin1@tudelft.nl', 'admi
 WHERE @preview_admin_id IS NULL;
 COMMIT;
 """
+
+
+@contextmanager
+def build_lock():
+    # Both repository runners share the same bounded builder capacity.
+    with open('/run/branchline-preview/build.lock', 'a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
 
 
 def preview_seed(source, directory):
@@ -239,7 +249,7 @@ def overlay(directory, source, port, bind, image, memory, cpus, database_image='
 '''
 
 
-def prepare(environ=os.environ):
+def prepare(environ=os.environ, *, core_source=None, manifest=None):
     source = Path(environ['BRANCHLINE_SOURCE']).resolve()
     directory = Path(environ['BRANCHLINE_PREVIEW_DIR']).resolve()
     artifacts = Path(environ['LABRADOR_ARTIFACTS']).resolve()
@@ -249,7 +259,7 @@ def prepare(environ=os.environ):
     port = int(environ['BRANCHLINE_PORT'])
     if not 1024 <= port <= 65535:
         raise ValueError('Invalid preview port')
-    manifest = checked_artifacts(artifacts)
+    manifest = checked_artifacts(artifacts) if manifest is None else manifest
     if digest(source / 'build.gradle.kts') not in manifest['skillsBuildContracts']:
         raise ValueError('This branch changes the Java build contract; prepare a matching offline dependency bundle')
     java_image = environ.get('LABRADOR_JAVA_IMAGE', 'gradle:jdk21')
@@ -263,7 +273,7 @@ def prepare(environ=os.environ):
         folder.mkdir(parents=True, exist_ok=True)
     os.chown(directory / 'mysql', 999, 999)
     preview_seed(source, directory)
-    core_libraries = compile_app(artifacts / 'core-source', core, artifacts, 'core', manifest, java_image)
+    core_libraries = compile_app(core_source or artifacts / 'core-source', core, artifacts, 'core', manifest, java_image)
     package_app(core, 'nl.tudelft.labracore.LabracoreApplication', core_libraries)
     skills_libraries = compile_app(source, skills, artifacts, 'skills', manifest, java_image)
     frontend(source, skills, node_image)
@@ -324,7 +334,8 @@ if __name__ == '__main__':
     signal.signal(signal.SIGTERM, stop_builders)
     signal.signal(signal.SIGINT, stop_builders)
     try:
-        prepare()
+        with build_lock():
+            prepare()
     except subprocess.CalledProcessError as error:
         print(f'Preview build command failed ({error.returncode}): {error.cmd[0]}', file=sys.stderr)
         raise SystemExit(error.returncode)

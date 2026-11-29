@@ -23,6 +23,13 @@ Circuits remain in the upstream combined application image, with a separate
 MySQL container; optional Jaeger is disabled. Feature branches need no deployment
 commits. Dependency and LabraCore source inputs are pinned outside those branches.
 
+The optional [migration recipe](../previews/labrador-migration/README.md) attaches
+to `local-labracore`: its selected Core snapshot runs with a pinned migrated Skill
+Circuits UI and explicit Librador/Labradoor dependencies. It has its own queue,
+socket and ports 12900–12919, one running slot and a 3 GiB service budget. Both
+recipes share a build lock; default previews remain independent. The gateway
+checks both sockets and refuses duplicate active ownership of a port.
+
 | Material on CT114 | Purpose |
 |---|---|
 | `/srv/appdata/docker/staging/branchline/workspace` | Stable `repository.git`, graph, propagation/recovery state; mounted as web `/data` |
@@ -70,7 +77,9 @@ releases, while `--verify` still checks it. Run both deployment steps together.
 The deployer validates Compose quietly and records the accepted web commit;
 `install-runner.py` verifies that commit, installs the matching native runner
 and immutable recipe, retains the previous runner configuration, and restarts
-the runner and gateway units. Its pinned Node installer requires access to the
+the runner and gateway units. The gateway unit points to its immutable script
+under `/opt/branchline-gateway/<content-hash>`, preserving the selected helper
+even when the general guest archive changes. Its pinned Node installer requires access to the
 Node distribution. Runner replacement can interrupt builds; finish or cancel
 active builds first. Running preview data is retained during reconciliation.
 
@@ -147,7 +156,7 @@ For a larger host, review real memory, CPU, disk and port headroom, then adjust
 through the UI/CLI. The installer preserves existing bounds. Also review the
 guest's ceilings, recipe service limits, aggregate memory policy and allocated
 port range (`12000`–`12899`); changing a UI number does not provision capacity.
-The current runner serves one repository and queue on one host. Increase active
+Each runner serves one repository and queue on one host. Increase active
 limits in steps and wait for readiness while checking host memory and SSD space;
 releasing multiple slots starts those waiting environments concurrently. The
 32 GiB ceiling is not a reservation or a guarantee under simultaneous heavy use:

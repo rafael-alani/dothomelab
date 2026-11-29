@@ -1,0 +1,72 @@
+import hashlib
+import importlib.util
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+spec = importlib.util.spec_from_file_location('migration_prepare', Path(__file__).with_name('prepare.py'))
+prepare = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(prepare)
+
+
+class MigrationRecipeTests(unittest.TestCase):
+    def fixture(self, root):
+        root = root.resolve()
+        artifacts, source, preview = root / 'artifacts', root / 'preview/source', root / 'preview'
+        (artifacts / 'skills-source').mkdir(parents=True)
+        (artifacts / 'skills-source/build.gradle.kts').write_text('skills build')
+        (source / 'src/main/java').mkdir(parents=True)
+        (source / 'build.gradle.kts').write_text('core build')
+        (source / 'src/main/java/Current.java').write_text('class Current {}')
+        digest = lambda text: hashlib.sha256(text.encode()).hexdigest()
+        manifest = {'dependencies': {'core': [], 'skills': []}, 'coreSource': {}, 'skillsSha': 'b' * 40,
+                    'skillsSource': {'build.gradle.kts': digest('skills build')},
+                    'coreBuildContracts': [digest('core build')], 'skillsBuildContracts': [digest('skills build')]}
+        (artifacts / 'manifest.json').write_text(json.dumps(manifest))
+        env = {'BRANCHLINE_SOURCE': str(source), 'BRANCHLINE_PREVIEW_DIR': str(preview),
+               'BRANCHLINE_SHA': 'a' * 40, 'LABRADOR_ARTIFACTS': str(artifacts)}
+        return artifacts, source, preview, manifest, env
+
+    def test_selected_core_and_pinned_skills_are_distinct_verified_inputs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            artifacts, source, preview, manifest, env = self.fixture(Path(tmp))
+            def build(received, *, core_source, manifest):
+                self.assertEqual(core_source, source)
+                self.assertEqual(Path(received['BRANCHLINE_SOURCE']), preview / 'skills-source')
+                self.assertEqual((preview / 'skills-source/build.gradle.kts').read_text(), 'skills build')
+                self.assertIn('src/main/java/Current.java', manifest['coreSource'])
+                (preview / 'build-provenance.json').write_text('{}')
+                (preview / 'compose.override.yaml').write_text('services: {}\n')
+            with patch.object(prepare.labrador, 'prepare', side_effect=build):
+                prepare.prepare(env)
+            saved = json.loads((preview / 'build-provenance.json').read_text())
+            self.assertEqual(saved['coreSha'], 'a' * 40)
+            self.assertEqual(saved['skillsSha'], 'b' * 40)
+            self.assertIn('internal: true', (preview / 'compose.override.yaml').read_text())
+            self.assertEqual(json.loads((artifacts / 'manifest.json').read_text()), manifest)
+
+    def test_changed_dependencies_fail_before_building(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            _, source, _, _, env = self.fixture(Path(tmp))
+            (source / 'build.gradle.kts').write_text('unreviewed dependency')
+            with patch.object(prepare.labrador, 'prepare') as build:
+                with self.assertRaisesRegex(ValueError, 'matching reviewed'):
+                    prepare.prepare(env)
+                build.assert_not_called()
+
+    def test_pinned_source_tampering_and_path_escape_are_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            artifacts, _, _, manifest, env = self.fixture(Path(tmp))
+            (artifacts / 'skills-source/build.gradle.kts').write_text('changed')
+            with self.assertRaisesRegex(ValueError, 'checksum mismatch'):
+                prepare.prepare(env)
+            manifest['skillsSource'] = {'../secret': 'hash'}
+            (artifacts / 'manifest.json').write_text(json.dumps(manifest))
+            with self.assertRaisesRegex(ValueError, 'Unsafe'):
+                prepare.prepare(env)
+
+
+if __name__ == '__main__':
+    unittest.main()

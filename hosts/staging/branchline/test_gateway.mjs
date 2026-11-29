@@ -15,6 +15,23 @@ const request = (port, host, route = '/') => new Promise((resolve, reject) => {
   }); req.on('error', reject);
 });
 
+test('multiple runners remain independent, tolerate an unavailable peer and reject duplicate active ports', async t => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'branchline-gateway-')); t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const upstream = await listen(http.createServer((_req, res) => res.end('migration')));
+  let environments = [{ port: upstream.address().port, status: 'ready' }];
+  const one = path.join(directory, 'one.sock'), two = path.join(directory, 'two.sock');
+  const runner = await listen(http.createServer((_req, res) => res.end(JSON.stringify({ environments }))), one);
+  const gateway = await listen(createGateway({ socketPaths: [one, two], targetHost: '127.0.0.1' }));
+  let peer;
+  t.after(async () => { await close(gateway); await close(runner); if (peer) await close(peer); await close(upstream); });
+  const host = `bl-${upstream.address().port}.staging.rafael.media`;
+  assert.equal((await request(gateway.address().port, host)).body, 'migration');
+  peer = await listen(http.createServer((_req, res) => res.end(JSON.stringify({ environments: [{ port: upstream.address().port, status: 'ready' }] }))), two);
+  assert.equal((await request(gateway.address().port, host)).status, 503);
+  environments = [];
+  assert.equal((await request(gateway.address().port, host)).body, 'migration');
+});
+
 test('private gateway routes only a registered active preview and preserves path/query', async t => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'branchline-gateway-')); t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
   const upstream = await listen(http.createServer((req, res) => res.end(JSON.stringify({ url: req.url, protocol: req.headers['x-forwarded-proto'] }))));

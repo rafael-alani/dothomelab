@@ -8,6 +8,7 @@ Type=simple
 ExecStart=/usr/local/bin/node /opt/dothomelab/hosts/staging/branchline/gateway.mjs
 User=nobody
 Group=1000
+Environment='BRANCHLINE_GATEWAY_SOCKETS=["/run/branchline-preview/runner.sock","/run/branchline-preview/migration.sock"]'
 Restart=on-failure
 RestartSec=5
 NoNewPrivileges=true
