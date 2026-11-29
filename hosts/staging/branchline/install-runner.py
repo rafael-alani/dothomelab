@@ -17,6 +17,21 @@ ROOT = Path('/srv/appdata/docker/staging/branchline')
 ARTIFACTS = Path('/srv/appdata/docker/staging/branchline-artifacts/labrador/artifacts')
 
 
+def install_gateway(source, root=Path('/opt/branchline-gateway')):
+    directory = root / hashlib.sha256(source.read_bytes()).hexdigest()
+    directory.mkdir(parents=True, exist_ok=True)
+    # Configuration stays private; this root-owned code must be readable by nobody.
+    root.chmod(0o755)
+    directory.chmod(0o755)
+    installed = directory / 'gateway.mjs'
+    if installed.exists() and installed.read_bytes() != source.read_bytes():
+        raise RuntimeError('Immutable gateway changed')
+    if not installed.exists():
+        shutil.copyfile(source, installed)
+    installed.chmod(0o644)
+    return installed
+
+
 def main():
     if os.geteuid() or os.uname().nodename != 'staging':
         raise RuntimeError('Run as root in CT114')
@@ -104,13 +119,7 @@ def main():
         link.unlink()
     link.symlink_to(target)
     link.replace(current)
-    gateway_source = HERE / 'gateway.mjs'
-    gateway_directory = Path('/opt/branchline-gateway') / hashlib.sha256(gateway_source.read_bytes()).hexdigest()
-    gateway_directory.mkdir(parents=True, exist_ok=True)
-    installed_gateway = gateway_directory / 'gateway.mjs'
-    if installed_gateway.exists() and installed_gateway.read_bytes() != gateway_source.read_bytes():
-        raise RuntimeError('Immutable gateway changed')
-    shutil.copyfile(gateway_source, installed_gateway)
+    installed_gateway = install_gateway(HERE / 'gateway.mjs')
     for name in ['dothomelab-branchline-preview.service', 'dothomelab-branchline-gateway.service']:
         text = (HERE / name).read_text().replace('/opt/dothomelab/hosts/staging/branchline/gateway.mjs', str(installed_gateway))
         (Path('/etc/systemd/system') / name).write_text(text)
