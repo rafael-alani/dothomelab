@@ -169,7 +169,7 @@ class ScheduleTests(unittest.TestCase):
         self.browser.assert_not_called()
 
     def test_daily_backlog_continues_automatically_without_rescanning_instagram(self):
-        self.state(daily_mode=True, next_fetch_after=1)
+        self.state(daily_mode=True, next_fetch_after=1, instagram_scan=1)
         self.pending = [{'source_key': f'instagram:{i}', 'url': f'https://example.invalid/{i}'} for i in range(13)]
         self.transport.put.return_value = {'id': 'a' * 64}
         run(self.support, 12)
@@ -208,7 +208,7 @@ class ScheduleTests(unittest.TestCase):
 
     def test_yaay_signin_failure_does_not_delay_instagram_backlog(self):
         from inventory import SignInRequired
-        self.state(daily_mode=True, next_fetch_after=1)
+        self.state(daily_mode=True, next_fetch_after=1, instagram_scan=1)
         self.yaay.side_effect = SignInRequired('yaay_needs_sign_in')
         self.pending = [{'source_key': f'instagram:{i}', 'url': f'https://example.invalid/{i}'} for i in range(13)]
         self.transport.put.return_value = {'id': 'a' * 64}
@@ -221,6 +221,24 @@ class ScheduleTests(unittest.TestCase):
         self.assertEqual(self.instagram.call_count, 1)
         self.assertEqual(self.yaay.call_count, 1)
         self.assertIn('sign-in', self.state()['phase'])
+        self.assertNotIn('last_success', self.state())
+
+    def test_hourly_yaay_retry_does_not_repeat_a_recent_complete_instagram_scan(self):
+        from inventory import SignInRequired
+        self.state(daily_mode=True, next_fetch_after=1, instagram_scan=99000)
+        self.yaay.side_effect = SignInRequired('yaay_needs_sign_in')
+        run(self.support, 12)
+        self.instagram.assert_not_called()
+        self.assertEqual(self.state()['next_fetch_after'], 103600)
+
+    def test_yaay_failure_does_not_delay_instagram_checkpoint_continuation(self):
+        from inventory import SignInRequired
+        self.state(daily_mode=True, next_fetch_after=1, instagram_scan=1)
+        self.yaay.side_effect = SignInRequired('yaay_needs_sign_in')
+        (self.support / 'instagram-scan.json').write_text('{}')
+        self.instagram.side_effect = lambda *args, **kwargs: {'status': 'partial'}
+        run(self.support, 12)
+        self.assertEqual(self.state()['next_fetch_after'], 100060)
         self.assertNotIn('last_success', self.state())
 
     def test_legacy_failed_run_does_not_retain_a_false_success_timestamp(self):

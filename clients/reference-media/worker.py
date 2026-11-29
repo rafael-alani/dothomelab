@@ -129,7 +129,6 @@ def run(support, batch, collection=None, finish=False):
     if not (collection or finish):
         # Interrupted/offline runs retry with a bound, rather than hiding for a day.
         state['next_fetch_after'] = now + 3600
-    inventory_cycle = reconnect or not state.get('catching_up', False)
     if reconnect:
         renewed.unlink()
         state['acquisition_after'] = 0
@@ -180,7 +179,7 @@ def run(support, batch, collection=None, finish=False):
             elif not collection:
                 state['issues'].extend(state.get('yaay_issues', []))
             checkpoint = support / 'instagram-scan.json'
-            if not collection and (reconnect or (daily and not finish and inventory_cycle) or checkpoint.exists() or time.time() - state.get('instagram_scan', 0) > (86400 if daily else 21600)):
+            if not collection and (reconnect or checkpoint.exists() or time.time() - state.get('instagram_scan', 0) > (86400 if daily else 21600)):
                 try:
                     document = advance(context, cookies, config['instagram_saved_url'], checkpoint,
                                        page_budget=None if daily or finish else 8, thumbnail_dir=vault / 'References/Thumbnails')
@@ -267,6 +266,9 @@ def run(support, batch, collection=None, finish=False):
                     state['phase'] = 'catching up automatically' + (' — another source needs attention' if state['issues'] else '')
                     earliest = min(state['retry'].get(i.get('retry_key', i['source_key']), {}).get('after', 0) for i in available_remaining)
                     state['next_fetch_after'] = max(time.time() + 60, earliest, state.get('acquisition_after', 0))
+                elif checkpoint.exists() and not any(i.startswith('Instagram') for i in state['issues']):
+                    state['phase'] = 'Instagram inventory incomplete — automatic continuation'
+                    state['next_fetch_after'] = time.time() + 60
                 elif state['issues']:
                     state['phase'] = 'sign-in required' if any('sign-in' in issue for issue in state['issues']) else 'inventory incomplete — automatic retry'
                     state['next_fetch_after'] = time.time() + 3600
