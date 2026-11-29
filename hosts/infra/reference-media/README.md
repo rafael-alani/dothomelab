@@ -21,10 +21,14 @@ The endpoint fixes both data paths and checks the mounted dataset identities on
 every request. The restricted key allows no shell, PTY, forwarding or client path
 selection. Requests are size-bounded JSON plus optional exact-size media/inventory
 bytes. `put`, `inventory`, `link`, `complete_post`, `pending`, `catalog`, `status`,
-`request_transcripts` and `transcripts`
+`complete_saved_version`, `request_transcripts` and `transcripts`
 are the only operations. The catalog keeps separate source, collection,
 membership-instance, carousel-position and immutable asset identities. This
 preserves multiple memberships and repeated entries while deduplicating media.
+The additive `saved_versions` ledger binds each Yaay native saved ID and ordered
+manifest to exact asset IDs. It verifies count, ordinals and media kinds before
+completion and retains preceding versions and original receipts. Roll back code
+without dropping this table or restoring an older catalog over newer media.
 
 ## Local transcript enrichment
 

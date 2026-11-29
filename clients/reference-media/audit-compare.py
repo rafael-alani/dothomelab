@@ -2,6 +2,7 @@
 """Compare fresh source observations with a read-only server audit ledger."""
 import argparse
 from collections import Counter, defaultdict
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -21,6 +22,7 @@ def compare(ledger, observed, media_kinds=None):
     collections = {c['id']: c for c in observed['collections']}
     old_collections = {c['id']: c for c in ledger['collections'] if c['source'] == source and c['active']}
     receipts = {r['source_key']: r for r in ledger['completed_posts']}
+    saved_receipts = {(r['saved_id'], r['version']): r for r in ledger.get('saved_versions', [])}
     assets = {a['id']: a for a in ledger['assets']}
     result = {'source': source, 'source_status': observed['status'], 'source_gaps': observed['gaps'],
               'new_items': sorted(set(items) - set(stored)),
@@ -32,7 +34,7 @@ def compare(ledger, observed, media_kinds=None):
               'stale_current_memberships': sorted(set(active) - set(members)),
               'reactivated_memberships': sorted(set(historical) & set(members)),
               'historical_absent_memberships': sorted(set(historical) - set(members)),
-              'changed_memberships': [], 'receipt_discrepancies': [], 'collections': []}
+              'changed_memberships': [], 'receipt_discrepancies': [], 'unavailable_saved_items': [], 'collections': []}
     for identity in set(collections) & set(old_collections):
         if any(collections[identity].get(k) != old_collections[identity].get(k) for k in ('title', 'parent', 'ordinal')):
             result['changed_collections'].append(identity)
@@ -49,9 +51,17 @@ def compare(ledger, observed, media_kinds=None):
             if expected != stored[identity]['members']:
                 result['media_metadata_changes'].append({'id': identity, 'source_key': item['source_key'],
                                                          'source': expected, 'server': stored[identity]['members']})
-        receipt = receipts.get(item['source_key'])
+        if source == 'yaay':
+            if item.get('metadata', {}).get('availability') != 'ready' or not expected:
+                result['unavailable_saved_items'].append(identity)
+                continue
+            version = hashlib.sha256(json.dumps(expected, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+            receipt = saved_receipts.get((identity, version))
+        else:
+            receipt = receipts.get(item['source_key'])
         if not receipt:
-            result['receipt_discrepancies'].append({'source_key': item['source_key'], 'error': 'missing_receipt'})
+            result['receipt_discrepancies'].append({'source_key': item['source_key'], 'item_id': identity,
+                'error': 'missing_saved_version_receipt' if source == 'yaay' else 'missing_receipt'})
             continue
         received = sorted(receipt['members'], key=lambda m: m['ordinal'])
         errors = []
@@ -61,10 +71,11 @@ def compare(ledger, observed, media_kinds=None):
             errors.append('noncontiguous_or_duplicate_ordinals')
         kinds = ['video' if Path(assets[m['id']]['path']).suffix in {'.mp4', '.mov', '.webm'} else 'image'
                  for m in received]
-        transport_kinds = {m['ordinal']: m['kind'] for m in (media_kinds or {}).get(item['source_key'], [])}
+        transport = (media_kinds or {}).get('yaay:' + identity, (media_kinds or {}).get(item['source_key'], []))
+        transport_kinds = {m['ordinal']: m['kind'] for m in transport}
         for index, member in enumerate(expected):
             # Yaay external_video identifies a saved link, not its media type.
-            kind = transport_kinds.get(member['ordinal'], member.get('kind'))
+            kind = transport_kinds.get(member['ordinal'], member.get('media_kind', member.get('kind')))
             if index < len(kinds) and kind in {'image', 'video'} and kind != kinds[index]:
                 errors.append('member_type:' + str(index))
         if errors:
@@ -87,6 +98,7 @@ def compare(ledger, observed, media_kinds=None):
     result['summary'] = {'native_items': len(items), 'unique_posts': len(key_counts),
                          'collections': len(collections), 'memberships': len(members),
                          'receipt_discrepancies': len(result['receipt_discrepancies']),
+                         'unavailable_saved_items': len(result['unavailable_saved_items']),
                          'collections_with_tied_order': sum(not c['unique_source_ordinals'] for c in result['collections'])}
     return result
 
@@ -96,18 +108,19 @@ def pagination_proof(pages):
     if not pages:
         return ['no_pages']
     for index, page in enumerate(pages):
-        if page['input_cursor_sha256'] != previous:
+        if page.get('input_cursor_sha256', page.get('after')) != previous:
             issues.append('cursor_chain:' + str(index))
-        if not isinstance(page.get('more_available'), bool):
+        more = page.get('more_available', page.get('more'))
+        if not isinstance(more, bool):
             issues.append('missing_terminal_flag:' + str(index))
-        if index < len(pages) - 1 and not page.get('more_available'):
+        if index < len(pages) - 1 and not more:
             issues.append('page_after_terminal:' + str(index))
-        cursor = page.get('next_cursor_sha256')
-        if page.get('more_available') and (cursor is None or cursor in seen):
+        cursor = page.get('next_cursor_sha256', page.get('next'))
+        if more and (cursor is None or cursor in seen):
             issues.append('missing_or_repeated_cursor:' + str(index))
         previous = cursor
         seen.add(cursor)
-    if pages[-1].get('more_available') is not False:
+    if pages[-1].get('more_available', pages[-1].get('more')) is not False:
         issues.append('no_terminal_page')
     return issues
 
@@ -125,6 +138,8 @@ def main():
     observations = [json.loads(path.read_text()) for path in args.observed]
     result = {'sources': [compare(ledger, document, kinds if document['source'] == 'yaay' else None)
                           for document in observations]}
+    result['source_pagination'] = {document['source'] + ':' + feed: {'pages': len(pages), 'issues': pagination_proof(pages)}
+        for document in observations for feed, pages in document.get('completion', {}).get('pagination', {}).items()}
     if args.pagination:
         data = json.loads(args.pagination.read_text())
         groups = defaultdict(list)

@@ -70,7 +70,7 @@ def main():
     subprocess.run(['launchctl', 'bootout', service], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     with plist.open('wb') as file:
         plistlib.dump({'Label': label, 'ProgramArguments': [str(python), str(release / 'worker.py'), '--support', str(support)],
-                      'StartInterval': 600, 'RunAtLoad': True, 'ProcessType': 'Background', 'LimitLoadToSessionType': 'Aqua',
+                      'StartInterval': 60, 'RunAtLoad': True, 'ProcessType': 'Background', 'LimitLoadToSessionType': 'Aqua',
                       'StandardOutPath': str(support / 'worker.log'), 'StandardErrorPath': str(support / 'worker.log')}, file)
     (support / 'DEPLOYED_COMMIT').write_text(revision + '\n')
     if a.enable:

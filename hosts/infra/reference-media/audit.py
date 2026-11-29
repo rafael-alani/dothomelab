@@ -115,6 +115,12 @@ def ledger(db):
         member.pop('metadata')
     for receipt in result['completed_posts']:
         receipt['members'] = json.loads(receipt.pop('asset_ids'))
+    result['saved_versions'] = []
+    if db.execute("SELECT 1 FROM sqlite_master WHERE name='saved_versions'").fetchone():
+        for row in db.execute('SELECT * FROM saved_versions'):
+            receipt = dict(row)
+            receipt['members'] = json.loads(receipt.pop('asset_ids'))
+            result['saved_versions'].append(receipt)
     result['source_items'] = []
     for row in db.execute('SELECT source,id,source_key,metadata FROM source_items'):
         item = dict(row)
@@ -171,7 +177,7 @@ def main():
     report['untracked_object_paths'] = sorted(str(p.relative_to(args.root)) for p in (args.root / 'objects').iterdir()
                                                if str(p.relative_to(args.root)) not in known)
     links = {(p['source_key'], p['ordinal'], p['asset_id']) for p in data['post_assets']}
-    receipts = {(r['source_key'], m['ordinal'], m['id']) for r in data['completed_posts'] for m in r['members']}
+    receipts = {(r['source_key'], m['ordinal'], m['id']) for r in data['completed_posts'] + data['saved_versions'] for m in r['members']}
     report['receipt_links_missing'] = sorted(receipts - links)
     report['links_outside_receipts'] = sorted(links - receipts)
     report['posts_without_receipts'] = sorted(real_keys - {r['source_key'] for r in data['completed_posts']})

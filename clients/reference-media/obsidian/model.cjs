@@ -68,7 +68,7 @@ function library(catalog) {
     validateAsset(asset);
     for (const origin of asset.origins || []) {
       const post = ensure(origin.source_key);
-      if (!post.assets.some(a => a.id === asset.id && a.ordinal === origin.ordinal)) post.assets.push({ ...asset, ordinal: origin.ordinal });
+      if (!post.assets.some(a => a.id === asset.id && a.ordinal === origin.ordinal && a.savedVersion === origin.saved_version)) post.assets.push({ ...asset, ordinal: origin.ordinal, savedVersion: origin.saved_version, savedId: origin.saved_version ? origin.id : null });
     }
   }
   const acquisitions = new Map((catalog.acquisitions || []).map(a => [a.source_key, a]));
@@ -82,10 +82,10 @@ function library(catalog) {
     post.assets.sort((a, b) => a.ordinal - b.ordinal || a.id.localeCompare(b.id));
     post.expected = origins.find(i => i.metadata?.carousel_members?.length)?.metadata.carousel_members || [];
     post.status = acquisitions.get(post.key)?.status || (post.assets.length ? 'unverified' : 'pending');
-    post.savedCopy = acquisitions.get(post.key)?.members?.some(m => m.via === 'yaay') || false;
+    post.savedCopy = acquisitions.get(post.key)?.members?.some(m => m.via === 'yaay') || post.assets.some(a => a.savedVersion);
     post.search = [post.key, ...origins.flatMap(i => [i.id, i.metadata?.title, i.metadata?.caption, i.metadata?.description, i.metadata?.attribution])].filter(Boolean).join(' ').toLocaleLowerCase();
   }
-  return { posts: [...posts.values()], collections, sources: catalog.sources || [] };
+  return { posts: [...posts.values()], collections, sources: catalog.sources || [], savedVersions: new Map((catalog.current_saved_versions || []).map(v => [v.saved_id, v.version])) };
 }
 
 function collectionTrail(lib, source, id) {
@@ -120,6 +120,11 @@ function browse(lib, source, collection, { search = '', order = 'source', histor
       return (a.published - b.published) * (order === 'newest' ? -1 : 1);
     }
     return ordinal(a) - ordinal(b) || a.key.localeCompare(b.key);
+  }).map(post => {
+    const ids = new Set(post.memberships.filter(matches).map(m => m.item_id));
+    const saved = post.assets.filter(a => a.savedVersion && ids.has(a.savedId) && (!lib.savedVersions.has(a.savedId) || lib.savedVersions.get(a.savedId) === a.savedVersion));
+    const originals = post.assets.filter(a => !a.savedVersion);
+    return { ...post, assets: source === 'yaay' && saved.length ? saved : originals.length ? originals : post.assets };
   });
 }
 

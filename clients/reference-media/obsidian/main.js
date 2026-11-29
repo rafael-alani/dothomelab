@@ -2,7 +2,7 @@ const { Plugin, Modal, FuzzySuggestModal, Notice, Platform, PluginSettingTab, Se
 const path = require('path');
 const { pathToFileURL } = require('url');
 const fs = require('fs/promises');
-const { execFile } = require('child_process');
+const { execFile, spawn } = require('child_process');
 const { MODEL, DEFAULTS, supported, buildBrief, orderedFrames, stamp } = require('./context.cjs');
 const { validateAsset, range, readCard, playerBlock, replacePlayer, library, browse, collectionLabel, collectionTrail, childCollections } = require('./model.cjs');
 
@@ -26,6 +26,11 @@ class CollectionBrowser extends Modal {
   }
   onOpen() {
     this.modalEl.addClass('reference-browser');
+    const failures = this.lib.sources.filter(s => s.source !== 'calibration' && s.status !== 'complete');
+    if (failures.length) {
+      this.contentEl.createEl('p', { text: `Saved references are not up to date: ${failures.map(s => `${s.source} (${s.status})`).join(', ')}. Existing media remains available.`, attr: { role: 'status' } });
+      this.contentEl.createEl('button', { text: 'Reconnect saved sources' }).onclick = () => this.plugin.reconnectSources().catch(e => new Notice(e.message));
+    }
     const workspace = this.mode === 'context' ? this.contentEl.createDiv({ cls: 'reference-context-workspace' }) : this.contentEl;
     this.page = workspace.createDiv({ cls: 'reference-browser-page' });
     if (this.mode === 'context') {
@@ -589,6 +594,7 @@ module.exports = class ReferenceBoards extends Plugin {
     this.addCommand({ id: 'add-reference', name: 'Add a reference to this board', callback: () => this.addReference().catch(e => new Notice(e.message)) });
     this.addCommand({ id: 'edit-reference', name: 'Choose excerpt or capture frame on this board', callback: () => this.editReference().catch(e => new Notice(e.message)) });
     this.addCommand({ id: 'create-agent-brief', name: 'Create an agent brief from videos', callback: () => this.createBrief().catch(e => new Notice(e.message)) });
+    this.addCommand({ id: 'reconnect-sources', name: 'Reconnect saved sources', callback: () => this.reconnectSources().catch(e => new Notice(e.message)) });
     this.addSettingTab(new class extends PluginSettingTab {
       constructor(app, plugin) { super(app, plugin); this.plugin = plugin; }
       display() {
@@ -634,6 +640,18 @@ module.exports = class ReferenceBoards extends Plugin {
     });
   }
   allowPlayback(player) { this.allowedPlayers.add(player); }
+  async reconnectSources() {
+    if (!this.settings.connectionFile || !path.isAbsolute(this.settings.connectionFile)) throw new Error('Install the desktop collector first.');
+    const support = path.dirname(this.settings.connectionFile);
+    const revision = (await fs.readFile(path.join(support, 'DEPLOYED_COMMIT'), 'utf8')).trim();
+    if (!/^[a-f0-9]{40}$/.test(revision)) throw new Error('Collector release is unavailable.');
+    const script = path.join(support, 'releases', revision, 'browser-session.py');
+    await fs.access(script);
+    const child = spawn(path.join(support, 'venv/bin/python'), [script, '--profile', path.join(support, 'browser-profile')], { detached: true, stdio: 'ignore' });
+    child.on('error', () => new Notice('Could not open the collector browser.'));
+    child.unref();
+    new Notice('Sign in in the collector browser, then close that window. Automatic retrieval resumes. If the collector is busy, retry after its current run.');
+  }
   onunload() { for (const player of this.players) if (player.isConnected) player.pause(); this.players.clear(); }
   fileURL(asset) {
     if (this.settings.storageProvider && this.settings.storageProvider !== 'local') throw new Error('Hosted storage is not available in this release.');

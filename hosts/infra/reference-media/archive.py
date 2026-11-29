@@ -54,6 +54,10 @@ class Archive:
           CREATE TABLE IF NOT EXISTS scans (
             id TEXT PRIMARY KEY, source TEXT, status TEXT, received REAL,
             inventory TEXT NOT NULL);
+          CREATE TABLE IF NOT EXISTS saved_versions (
+            saved_id TEXT, version TEXT, source_key TEXT NOT NULL,
+            asset_ids TEXT NOT NULL, completed REAL NOT NULL,
+            PRIMARY KEY(saved_id,version));
         ''')
         transcripts.initialize(self.db)
 
@@ -177,9 +181,57 @@ class Archive:
         return {'linked': True}
 
     def pending(self):
-        return [dict(row) for row in self.db.execute('''SELECT s.source_key, min(s.url) AS url
+        originals = [dict(row) for row in self.db.execute('''SELECT s.source_key, min(s.url) AS url
             FROM source_items s LEFT JOIN completed_posts c ON c.source_key=s.source_key
             WHERE c.source_key IS NULL AND s.url IS NOT NULL GROUP BY s.source_key''')]
+        versions = []
+        for row in self.db.execute("""SELECT id,source_key,url,metadata FROM source_items s WHERE source='yaay'
+            AND EXISTS(SELECT 1 FROM membership_entries m WHERE m.source=s.source AND m.item_id=s.id AND m.active=1)"""):
+            metadata = json.loads(row['metadata'])
+            if metadata.get('availability') != 'ready' or not metadata.get('carousel_members'):
+                continue
+            version = self.saved_manifest(metadata)
+            if not self.db.execute('SELECT 1 FROM saved_versions WHERE saved_id=? AND version=?', (row['id'], version)).fetchone():
+                versions.append({'source_key': row['source_key'], 'url': row['url'], 'saved_id': row['id'], 'version': version,
+                                 'retry_key': 'yaay:' + row['id'] + ':' + version})
+        # A disconnected Yaay account must not hide a downloadable original.
+        # Originals and native saved versions have independent completion proof.
+        return originals + versions
+
+    @staticmethod
+    def saved_manifest(metadata):
+        return hashlib.sha256(json.dumps(metadata['carousel_members'], sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+
+    def complete_saved_version(self, header):
+        row = self.db.execute("SELECT source_key,metadata FROM source_items WHERE source='yaay' AND id=?", (header['saved_id'],)).fetchone()
+        if not row or row['source_key'] != header['source_key']:
+            raise ValueError('unknown_saved_item')
+        metadata = json.loads(row['metadata'])
+        if self.saved_manifest(metadata) != header['version']:
+            raise ValueError('saved_version_changed')
+        assets, expected = header['assets'], metadata['carousel_members']
+        if not isinstance(assets, list) or not assets or len(assets) != len(expected) or len(assets) > 100:
+            raise ValueError('saved_member_count')
+        if sorted(m['ordinal'] for m in assets) != list(range(len(expected))):
+            raise ValueError('saved_member_ordinals')
+        for member in assets:
+            asset = self.db.execute('''SELECT a.path FROM assets a JOIN post_assets p ON a.id=p.asset_id
+                WHERE p.source_key=? AND p.ordinal=? AND p.asset_id=?''', (row['source_key'], member['ordinal'], member['id'])).fetchone()
+            if not asset:
+                raise ValueError('missing_carousel_member')
+            kind = expected[member['ordinal']].get('media_kind')
+            if kind and (Path(asset['path']).suffix in {'.mp4', '.webm', '.mov'}) != (kind == 'video'):
+                raise ValueError('saved_member_kind')
+        with self.db:
+            previous = self.db.execute('SELECT asset_ids FROM saved_versions WHERE saved_id=? AND version=?', (header['saved_id'], header['version'])).fetchone()
+            serialized = json.dumps(assets, sort_keys=True)
+            if previous and previous['asset_ids'] != serialized:
+                raise ValueError('saved_receipt_conflict')
+            self.db.execute('INSERT OR IGNORE INTO saved_versions VALUES(?,?,?,?,?)',
+                            (header['saved_id'], header['version'], row['source_key'], serialized, time.time()))
+            self.db.execute('INSERT OR IGNORE INTO completed_posts VALUES(?,?,?)',
+                            (row['source_key'], serialized, time.time()))
+        return {'completed': True}
 
     def complete_post(self, header):
         assets = header['assets']
@@ -203,6 +255,18 @@ class Archive:
         return {'counts': counts, 'sources': [dict(row) for row in latest]}
 
     def catalog(self):
+        versions = []
+        version_origins = {}
+        legacy_assets = {m['id'] for r in self.db.execute('SELECT asset_ids FROM completed_posts') for m in json.loads(r['asset_ids']) if m.get('via') != 'yaay'}
+        for row in self.db.execute('SELECT * FROM saved_versions'):
+            version = dict(row)
+            version['members'] = json.loads(version.pop('asset_ids'))
+            versions.append(version)
+            source = self.db.execute("SELECT source,id,source_key,url,metadata FROM source_items WHERE source='yaay' AND id=?", (row['saved_id'],)).fetchone()
+            if source:
+                for member in version['members']:
+                    origin = {**dict(source), 'metadata': json.loads(source['metadata']), 'ordinal': member['ordinal'], 'saved_version': row['version']}
+                    version_origins.setdefault(member['id'], []).append(origin)
         collections = [dict(row) for row in self.db.execute('SELECT * FROM collections ORDER BY source,ordinal,id')]
         scans = {}
         for collection in collections:
@@ -231,6 +295,8 @@ class Archive:
                 JOIN post_assets p ON p.source_key=s.source_key WHERE p.asset_id=?''', (item['id'],))]
             for origin in origins:
                 origin['metadata'] = json.loads(origin['metadata'])
+            if item['id'] in version_origins:
+                origins = ([o for o in origins if o['source'] != 'yaay'] if item['id'] in legacy_assets else []) + version_origins[item['id']]
             item.update(origins=origins, memberships=memberships,
                         title=next((o['metadata']['title'] for o in origins if o['metadata'].get('title')), item['id'][:12]),
                         collections=sorted({label(m['source'], m['collection_id']) for m in memberships}))
@@ -238,11 +304,20 @@ class Archive:
         items = [dict(row) for row in self.db.execute('SELECT * FROM source_items')]
         for item in items:
             item['metadata'] = json.loads(item['metadata'])
+        completed_versions = {(v['saved_id'], v['version']) for v in versions}
+        active_saved_ids = {row[0] for row in self.db.execute("SELECT DISTINCT item_id FROM membership_entries WHERE source='yaay' AND active=1")}
+        current_versions = []
+        for item in items:
+            metadata = item['metadata']
+            if item['source'] == 'yaay' and item['id'] in active_saved_ids and metadata.get('carousel_members'):
+                version = self.saved_manifest(metadata)
+                status = 'archived' if (item['id'], version) in completed_versions else 'pending' if metadata.get('availability') == 'ready' else 'unavailable'
+                current_versions.append({'saved_id': item['id'], 'source_key': item['source_key'], 'version': version, 'status': status})
         entries = [dict(row) for row in self.db.execute('SELECT * FROM membership_entries ORDER BY source,collection_id,ordinal,identity')]
         acquisitions = [{'source_key': row['source_key'], 'status': 'archived',
                          'members': json.loads(row['asset_ids'])}
                         for row in self.db.execute('SELECT source_key,asset_ids FROM completed_posts')]
-        return {'schema': 1, 'assets': assets, 'items': items, 'memberships': entries,
+        return {'schema': 1, 'assets': assets, 'items': items, 'memberships': entries, 'saved_versions': versions, 'current_saved_versions': current_versions,
                 'collections': collections, 'acquisitions': acquisitions, **self.status()}
 
 
@@ -268,6 +343,8 @@ def serve(archive, reader, writer):
         result = archive.pending()
     elif action == 'complete_post':
         result = archive.complete_post(header)
+    elif action == 'complete_saved_version':
+        result = archive.complete_saved_version(header)
     elif action == 'catalog':
         result = archive.catalog()
     elif action == 'status':

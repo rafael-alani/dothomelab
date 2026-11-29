@@ -5,7 +5,7 @@ import time
 from urllib.parse import urlsplit
 from gallery_dl import extractor, config
 from downloader import configure
-from inventory import empty_document
+from inventory import empty_document, SignInRequired
 
 
 class PageBudget(Exception):
@@ -22,7 +22,12 @@ def roots(context, saved_url):
     page = context.new_page()
     try:
         page.goto(saved_url, wait_until='domcontentloaded', timeout=60000)
-        page.locator('a[href*="/saved/all-posts/"]').wait_for(timeout=45000)
+        try:
+            page.locator('a[href*="/saved/all-posts/"]').wait_for(timeout=45000)
+        except Exception:
+            if '/accounts/login' in page.url or page.locator('a[href*="/accounts/login"]').count() or page.get_by_role('button', name='Log in', exact=True).count():
+                raise SignInRequired('instagram_needs_sign_in') from None
+            raise
         # Collection cards are a finite grid. Scroll its visible UI to the end;
         # require a stable final set before recording root coverage.
         previous, stable, observed = None, 0, {}
@@ -197,7 +202,7 @@ def advance(context, cookies, saved_url, path, page_budget=8, thumbnail_dir=None
         ext.initialize()
         ext.login()
         if not ext._logged_in:
-            raise ValueError('instagram_needs_sign_in')
+            raise SignInRequired('instagram_needs_sign_in')
         original = ext.api._call
         def checked_call(endpoint, **kwargs):
             nonlocal used

@@ -10,6 +10,25 @@ MP4 = b'\x00\x00\x00\x20ftypisom' + b'fixture'
 
 
 class AcquisitionTests(unittest.TestCase):
+    def test_saved_version_uses_its_native_copy_even_when_original_is_available(self):
+        item = {'source_key': 'instagram:ABC', 'url': 'https://instagram.com/p/ABC/', 'saved_id': 'native'}
+        context = Mock()
+        context.request.get.return_value = Mock(ok=True, headers={}, body=lambda: b'\xff\xd8\xffsaved')
+        with tempfile.TemporaryDirectory() as directory, patch('worker.download') as original:
+            files, via = acquire(item, [], context, {'yaay:native': [{'url': 'https://media.invalid/saved.jpg', 'ordinal': 0, 'kind': 'image'}]}, Path(directory))
+            original.assert_not_called()
+            self.assertEqual(via, 'yaay')
+            self.assertEqual(files[0]['file'].read_bytes(), b'\xff\xd8\xffsaved')
+
+    def test_rotated_login_cookies_return_to_encrypted_profile_even_on_close(self):
+        from collector import close_session
+        context, browser = Mock(), Mock()
+        context.cookies.return_value = [{'name': 'fixture', 'value': 'not-a-real-cookie'}]
+        close_session(context, browser)
+        browser.add_cookies.assert_called_once_with(context.cookies.return_value)
+        context.close.assert_called_once()
+        browser.close.assert_called_once()
+
     def test_unavailable_original_uses_the_same_identitys_yaay_copy(self):
         item = {'source_key': 'instagram:ABC', 'url': 'https://instagram.com/p/ABC/'}
         context = Mock()

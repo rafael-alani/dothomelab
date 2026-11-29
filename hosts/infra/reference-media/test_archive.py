@@ -97,6 +97,36 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual(list((self.root / 'media/objects').iterdir()), [])
         self.assertEqual(self.archive.status()['counts']['assets'], 0)
 
+    def test_saved_version_is_pending_despite_completed_original_and_keeps_both(self):
+        self.document['items'][0]['metadata'].update(availability='ready', carousel_members=[
+            {'id': 'saved', 'ordinal': 0, 'kind': 'external_video', 'media_kind': 'video'}])
+        self.archive.inventory(self.document)
+        self.archive.put(self.header, io.BytesIO(self.body))
+        self.archive.link({'source_key': 'instagram:ABC', 'ordinal': 0, 'asset_id': self.digest})
+        original = {'source_key': 'instagram:ABC', 'assets': [{'id': self.digest, 'ordinal': 0}]}
+        self.archive.complete_post(original)
+        job = self.archive.pending()[0]
+        self.assertEqual(job['saved_id'], 'saved')
+        copy_body = b'a distinct saved video'
+        copy_id = hashlib.sha256(copy_body).hexdigest()
+        self.archive.put({'sha256': copy_id, 'extension': 'mp4', 'bytes': len(copy_body)}, io.BytesIO(copy_body))
+        self.archive.link({'source_key': 'instagram:ABC', 'ordinal': 0, 'asset_id': copy_id})
+        self.archive.complete_saved_version({**job, 'assets': [{'id': copy_id, 'ordinal': 0}]})
+        self.assertEqual(self.archive.pending(), [])
+        catalog = self.archive.catalog()
+        self.assertEqual(len(catalog['assets']), 2)
+        self.assertEqual(len(catalog['saved_versions']), 1)
+        self.assertEqual(catalog['saved_versions'][0]['members'][0]['id'], copy_id)
+        # A changed saved manifest schedules new work; old files/receipts survive.
+        self.document['scan_id'] = 'changed-version'
+        self.document['items'][0]['metadata']['carousel_members'].append({'id': 'second', 'ordinal': 1, 'kind': 'image', 'media_kind': 'image'})
+        self.archive.inventory(self.document)
+        changed = self.archive.pending()[0]
+        self.assertNotEqual(changed['version'], job['version'])
+        with self.assertRaisesRegex(ValueError, 'saved_member_count'):
+            self.archive.complete_saved_version({**changed, 'assets': [{'id': copy_id, 'ordinal': 0}]})
+        self.assertEqual(len(self.archive.catalog()['saved_versions']), 1)
+
     def test_cycles_and_conflicting_scan_retry_fail_atomically(self):
         broken = copy.deepcopy(self.document)
         broken['collections'][0]['parent'] = 'two'
@@ -108,6 +138,16 @@ class ArchiveTests(unittest.TestCase):
         broken['collections'][0]['title'] = 'different retry'
         with self.assertRaisesRegex(ValueError, 'conflict'):
             self.archive.inventory(broken)
+
+    def test_retired_saved_item_is_not_reported_as_current_pending_version(self):
+        self.document['items'][0]['metadata'].update(availability='ready', carousel_members=[
+            {'id': 'saved', 'ordinal': 0, 'kind': 'external_video', 'media_kind': 'video'}])
+        self.archive.inventory(self.document)
+        self.assertEqual(len(self.archive.catalog()['current_saved_versions']), 1)
+        removed = copy.deepcopy(self.document)
+        removed.update(scan_id='retired-save', items=[], memberships=[])
+        self.archive.inventory(removed)
+        self.assertEqual(self.archive.catalog()['current_saved_versions'], [])
 
 
 if __name__ == '__main__':

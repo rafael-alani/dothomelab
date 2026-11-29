@@ -158,17 +158,17 @@ class ScheduleTests(unittest.TestCase):
         self.assertFalse(self.state().get('daily_mode', False))
         self.assertEqual(self.instagram.call_args.kwargs['page_budget'], 8)
 
-    def test_offline_daily_attempt_does_not_repeat_until_next_day(self):
+    def test_offline_daily_attempt_retries_after_one_hour(self):
         self.state(daily_mode=True, next_fetch_after=1)
         self.transport.request.side_effect = RuntimeError('offline fixture')
         with self.assertRaises(RuntimeError):
             run(self.support, 12)
-        self.assertEqual(self.state()['next_fetch_after'], 186400)
+        self.assertEqual(self.state()['next_fetch_after'], 103600)
         run(self.support, 12)
         self.transport.request.assert_called_once()
         self.browser.assert_not_called()
 
-    def test_daily_batch_stays_daily_when_more_than_twelve_are_pending(self):
+    def test_daily_backlog_continues_automatically_without_rescanning_instagram(self):
         self.state(daily_mode=True, next_fetch_after=1)
         self.pending = [{'source_key': f'instagram:{i}', 'url': f'https://example.invalid/{i}'} for i in range(13)]
         self.transport.put.return_value = {'id': 'a' * 64}
@@ -176,9 +176,59 @@ class ScheduleTests(unittest.TestCase):
         self.assertEqual(self.download.call_count, 12)
         self.assertEqual(self.state()['pending_posts'], 1)
         self.assertTrue(self.state()['daily_mode'])
+        self.assertEqual(self.state()['next_fetch_after'], 100060)
         run(self.support, 12)
         self.assertEqual(self.download.call_count, 12)
+        self.clock.return_value = 100060
+        run(self.support, 12)
+        self.assertEqual(self.download.call_count, 13)
+        self.assertEqual(self.instagram.call_count, 1)
         self.assertEqual(list((self.support / 'downloads').rglob('*.mp4')), [])
+
+    def test_failed_inventory_is_not_success_even_when_queue_is_empty(self):
+        self.state(daily_mode=True, next_fetch_after=1, last_success=90000)
+        self.yaay.return_value = ({'status': 'needs_sign_in', 'gaps': ['authentication_not_confirmed']}, {})
+        run(self.support, 12)
+        self.assertEqual(self.state()['last_success'], 90000)
+        self.assertIn('sign-in', self.state()['phase'])
+        self.assertEqual(self.state()['next_fetch_after'], 103600)
+
+    def test_reconnected_session_overrides_daily_due_time(self):
+        self.state(daily_mode=True, next_fetch_after=186400)
+        (self.support / 'session-renewed').touch()
+        run(self.support, 12)
+        self.yaay.assert_called_once()
+        self.instagram.assert_called_once()
+        self.assertFalse((self.support / 'session-renewed').exists())
+
+    def test_initial_catchup_refreshes_ephemeral_yaay_media_each_batch(self):
+        self.state(catching_up=True, daily_mode=False, next_fetch_after=1)
+        run(self.support, 12)
+        self.yaay.assert_called_once()
+
+    def test_yaay_signin_failure_does_not_delay_instagram_backlog(self):
+        from inventory import SignInRequired
+        self.state(daily_mode=True, next_fetch_after=1)
+        self.yaay.side_effect = SignInRequired('yaay_needs_sign_in')
+        self.pending = [{'source_key': f'instagram:{i}', 'url': f'https://example.invalid/{i}'} for i in range(13)]
+        self.transport.put.return_value = {'id': 'a' * 64}
+        run(self.support, 12)
+        self.assertEqual(self.state()['next_fetch_after'], 100060)
+        self.assertTrue(self.state()['catching_up'])
+        self.clock.return_value = 100060
+        run(self.support, 12)
+        self.assertEqual(self.download.call_count, 13)
+        self.assertEqual(self.instagram.call_count, 1)
+        self.assertEqual(self.yaay.call_count, 1)
+        self.assertIn('sign-in', self.state()['phase'])
+        self.assertNotIn('last_success', self.state())
+
+    def test_legacy_failed_run_does_not_retain_a_false_success_timestamp(self):
+        self.state(daily_mode=True, next_fetch_after=1, last_attempt=90000,
+                   last_success=90100, issues=['Yaay: authentication_not_confirmed'])
+        self.yaay.return_value = ({'status': 'needs_sign_in', 'gaps': ['authentication_not_confirmed']}, {})
+        run(self.support, 12)
+        self.assertNotIn('last_success', self.state())
 
 
 class InstallerTests(unittest.TestCase):

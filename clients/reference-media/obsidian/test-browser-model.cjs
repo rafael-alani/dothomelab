@@ -59,3 +59,12 @@ test('folder navigation exposes one ordered level, preserves native flat IDs and
   assert.equal(browse(lib, 'yaay', 'grind').length, 0, 'child posts are not added to parent counts');
   assert.equal(browse(lib, 'yaay', 'child').length, 1);
 });
+
+test('Yaay browsing selects the current native saved version while Instagram retains the original', () => {
+  const original = { id: 'a'.repeat(64), path: `objects/${'a'.repeat(64)}.jpg`, origins: [{ source_key: 'instagram:A', source: 'instagram', id: 'i', ordinal: 0 }] };
+  const saved = { id: 'b'.repeat(64), path: `objects/${'b'.repeat(64)}.jpg`, origins: [{ source_key: 'instagram:A', source: 'yaay', id: 's', ordinal: 0, saved_version: 'current' }] };
+  const old = { id: 'c'.repeat(64), path: `objects/${'c'.repeat(64)}.jpg`, origins: [{ source_key: 'instagram:A', source: 'yaay', id: 's', ordinal: 0, saved_version: 'old' }] };
+  const lib = library({ assets: [original, old, saved], items: [{ source: 'instagram', id: 'i', source_key: 'instagram:A', metadata: {} }, { source: 'yaay', id: 's', source_key: 'instagram:A', metadata: {} }], collections: [], current_saved_versions: [{saved_id: 's', version: 'current'}], memberships: [{source:'instagram', collection_id:'all', item_id:'i', active:1, ordinal:0}, {source:'yaay', collection_id:'all', item_id:'s', active:1, ordinal:0}] });
+  assert.deepEqual(browse(lib, 'instagram', 'all')[0].assets.map(a => a.id), [original.id]);
+  assert.deepEqual(browse(lib, 'yaay', 'all')[0].assets.map(a => a.id), [saved.id]);
+});

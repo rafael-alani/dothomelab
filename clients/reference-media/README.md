@@ -84,7 +84,12 @@ install the pinned requirements and sign in through:
 
 Sign in to Instagram and Yaay, then close that separate browser. The helper
 holds the collector lock during human sign-in; an active job must finish first.
-Renew expired sessions the same way. Normal chat-browser sessions are unrelated.
+Renew expired sessions the same way. Instagram opens its official sign-in page.
+Yaay now opens a loopback-only reconnect form using its native email-code API;
+use your existing Yaay account email. The code and token never enter the vault
+or request logs. The token is validated before replacing its encrypted macOS
+Keychain entry; the form also provides a remove-session control. Source expiry
+still applies. Normal chat-browser sessions are unrelated.
 
 From a committed checkout, install with actual deployment values:
 
@@ -107,28 +112,26 @@ installs an offline video cache.
 
 ## Catch-up and completeness
 
-Initial backfill runs every ten minutes while awake, advancing at most eight
-Instagram pages and acquiring up to twelve pending posts. During that initial
-phase, completed Yaay scans refresh hourly and Instagram scans after six hours.
-Once both inventories have completed and every queued post is archived or has
-a recorded acquisition failure, the worker automatically switches to daily mode.
-Failed originals stay visible and retryable; they are not declared archived.
+The LaunchAgent checks local due time every minute while the Mac is awake. A
+successful full inventory is followed by daily scans; between due sessions the
+worker performs no network requests or vault writes. It never wakes the Mac.
 
-Daily mode performs one fetch session per 24 hours, scanning both inventories
-and acquiring up to twelve pending posts. It completes Instagram pagination in
-that session instead of splitting a normal daily inventory across many days;
-interrupted scans retain their cursor for the next daily run. Existing retry
-backoff still applies. A larger backlog after several days away drains in later
-daily batches, without returning to frequent polling.
+Backlogs drain automatically in batches of up to 48 acquisitions, with the next
+batch due after one minute. Instagram pagination resumes from its checkpoint;
+completed Instagram inventories are reused while media drains. Yaay refreshes
+its short-lived media URLs for each batch. Individual acquisition failures keep
+bounded retry backoff; two failures pause acquisition for an hour.
 
-The existing LaunchAgent `media.rafael.reference-collector` checks local due time
-at login and every ten minutes while awake. Between daily sessions it exits
-without SSH, browser/source requests or vault writes. It never wakes the Mac;
-an overdue session starts on the next awake check, without replaying missed days.
-The due time is saved before I/O, so a failed daily attempt also waits until the
-next day. `References/Archive` shows the active schedule and next fetch time.
-Source changes during root enumeration restart the inventory without discarding
-its preceding submitted snapshots.
+Failed source scans retry after one hour and do not advance **Last complete
+retrieval**. Archive and the reference browser show that discovery is incomplete;
+zero pending posts only describes already-discovered work. A disconnected Yaay
+account does not delay available Instagram acquisitions or force repeated full
+Instagram scans while its backlog drains. Use **Reference
+Boards: Reconnect saved sources** to open the dedicated Chrome profile. Closing
+that browser marks both sources due and asks launchd to resume the normal job.
+Refreshed cookies from inventory contexts are copied back into Chrome's encrypted
+profile before closing; no cookie JSON export is retained. Source-controlled
+expiry can still require human sign-in.
 
 To finish a particular inventoried Instagram collection without waiting behind
 the wider library, run a scoped acquisition from the committed checkout:
@@ -154,19 +157,23 @@ past individual incomplete originals, and stops on source access/rate failures.
 It does not erase retry history, fabricate receipts or change an existing daily
 due time. A later retry still needs a healthy authenticated source.
 
-If an Instagram original is unavailable but the same post has retained media in
-Yaay, acquisition uses that saved copy and records its provenance in the receipt
-and picker. Carousel IDs with numeric source positions retain that order; missing
-members cannot be silently accepted as a complete post. Missing/generic CDN
-content-type headers are checked against file signatures; saved videos must also
-pass FFprobe with a video stream and positive duration before upload.
+Yaay saved versions have independent receipts keyed by native saved ID and the
+complete ordered member manifest. A completed Instagram original cannot suppress
+acquisition of a different Yaay copy. All available current Yaay saved versions
+enter the ordinary recurring queue, including previously completed canonical
+posts. Existing originals, versions, notes and references remain retained. The
+picker shows the current Yaay saved version in Yaay collections and retains the
+original media in Instagram collections. Explicitly unavailable source versions
+stay visible; they cannot be fabricated or declared downloaded.
 
-Yaay uses observed authenticated web synchronization from a fresh browser
-context: explicit initial checkpoints, connected pagination, terminal pages,
-root UI parity and both China boards' visible section headings. Native IDs,
-weights, repeated memberships, empty lists, metadata and source URLs are retained.
-The observed web schema exposes boards and sections; deeper recursive trees pass
-fixtures, but native-app levels absent from the web sync cannot be inferred.
+Yaay retired its authenticated web UI in November 2026. When the page reports
+app-only access, the collector uses its existing authenticated GraphQL sync API,
+with explicit initial pagination, connected cursors and terminal pages. A separate
+list enumeration must match both board and saved identities before completion.
+This proves API inventory parity; native-app screen order is not asserted. The
+schema is externally controlled, so errors fail closed without retiring prior
+memberships. Native IDs, ordering weights, repeated memberships, empty sections,
+metadata and source links are preserved. Transport URLs remain in memory only.
 
 Instagram enumerates the visible Saved collection grid independently of media
 downloads, including cards loaded while scrolling. gallery-dl supplies Saved and

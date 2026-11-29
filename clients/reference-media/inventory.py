@@ -4,6 +4,10 @@ import uuid
 from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode
 
 
+class SignInRequired(RuntimeError):
+    pass
+
+
 def public_url(value):
     if not value:
         return None
@@ -56,11 +60,13 @@ def yaay_document(boards, saved):
                     'availability': item.get('state'), 'carousel_members': []}
         # These are ephemeral transport URLs in memory only, never scan output.
         media = []
-        additional = node.get('additionalContent', [])
+        additional = [m for m in node.get('additionalContent', []) if not m.get('deletedAt')]
         # Yaay's synchronization can return Instagram suffixes lexically
         # (1, 10, 11, 2). Those IDs carry the original carousel position.
         prefix = 'instagram-post-' + key.removeprefix('instagram:') + '-'
-        if additional and key.startswith('instagram:') and all(m['id'].startswith(prefix) and m['id'][len(prefix):].isdigit() for m in additional):
+        if additional and all(isinstance(m.get('index'), int) for m in additional):
+            additional = sorted(additional, key=lambda m: m['index'])
+        elif additional and key.startswith('instagram:') and all(m['id'].startswith(prefix) and m['id'][len(prefix):].isdigit() for m in additional):
             additional = sorted(additional, key=lambda m: int(m['id'][len(prefix):]))
         members = [item] + additional
         for ordinal, member in enumerate(members):
@@ -70,7 +76,9 @@ def yaay_document(boards, saved):
             # Keep missing members explicit: a shorter downloadable subset
             # must never receive a full-post completion receipt.
             media.append({'url': remote, 'ordinal': ordinal, 'kind': 'video' if member.get('videoUrl') else 'image'})
+            metadata['carousel_members'][-1]['media_kind'] = media[-1]['kind']
         transport[key] = media
+        transport['yaay:' + saved_id] = media
         items[saved_id] = {'id': saved_id, 'source_key': key, 'url': url, 'metadata': metadata}
     document['collections'].append({'id': 'all', 'parent': None, 'title': 'All saved', 'ordinal': -2})
     document['collections'].append({'id': 'unfiled', 'parent': None, 'title': 'Unfiled', 'ordinal': -1})

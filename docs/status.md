@@ -1,5 +1,12 @@
 # Project status
 
+In progress **2026-11-29**: [Reference collector recovery](evidence/2026-11-29-reference-collector-recovery.md)
+repairs retries and independent Instagram/Yaay acquisition. The existing archive
+passes real-media integrity checks, but current source completeness remains
+unverified. Instagram's collector profile still requires a persisted login;
+Yaay's web UI has moved to app-only access. Candidate checks are not live
+retrieval acceptance.
+
 Repaired **2026-11-24**: [Branchline cold-start deadlines and admin acceptance](evidence/2026-11-24-branchline-startup-timeout.md)
 extends the preview startup allowance after three applications were declared
 unhealthy while still initializing. All three exact-commit retries are ready;

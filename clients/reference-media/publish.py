@@ -35,6 +35,10 @@ def publish(vault, catalog, state):
         if thumbnail.exists():
             asset['thumbnail'] = 'References/Thumbnails/' + thumbnail.name
     receipts = {a['source_key']: a for a in catalog.get('acquisitions', []) if a['status'] == 'archived'}
+    for version in catalog.get('current_saved_versions', []):
+        if version['status'] == 'pending':
+            key = version['source_key']
+            receipts[key] = {**receipts.get(key, {'source_key': key}), 'status': 'partial'}
     available = {o['source_key'] for a in catalog['assets'] for o in a['origins']}
     for item in catalog.get('items', []):
         key = item['source_key']
@@ -122,10 +126,20 @@ def publish(vault, catalog, state):
     now = datetime.now(timezone.utc).isoformat(timespec='seconds')
     body = '# Reference archive\n\nUpdated: ' + now + '\n\n'
     body += f"Archived assets: {catalog['counts']['assets']} · completed posts: {catalog['counts']['completed_posts']}\n\n"
+    incomplete = [s for s in catalog['sources'] if s['source'] != 'calibration' and s['status'] != 'complete']
+    if incomplete:
+        body += '**Source retrieval is incomplete. Zero pending posts does not include saves the failed scans have not discovered.**\n\n'
+    versions = catalog.get('current_saved_versions', [])
+    if versions:
+        body += f"Yaay saved versions: {sum(v['status'] == 'archived' for v in versions)} archived · {sum(v['status'] == 'pending' for v in versions)} pending · {sum(v['status'] == 'unavailable' for v in versions)} unavailable at source.\n\n"
     for source in catalog['sources']:
         body += f"- {source['source'].title()} inventory: **{source['status']}**\n"
     body += '\nWorker: ' + state.get('phase', 'idle') + '\n\n'
-    body += 'Schedule: ' + ('daily' if state.get('daily_mode') else 'initial backfill, every ten minutes while awake') + '\n\n'
+    body += 'Schedule: daily inventories; automatic catch-up batches while awake; hourly retry after source failures.\n\n'
+    if state.get('last_success'):
+        body += 'Last complete retrieval: ' + datetime.fromtimestamp(state['last_success'], timezone.utc).isoformat(timespec='seconds') + '\n\n'
+    if incomplete:
+        body += 'Use **Reference Boards: Reconnect saved sources** to sign in to the collector browser. Close that window afterward; automatic retrieval resumes.\n\n'
     if state.get('next_fetch_after'):
         due = datetime.fromtimestamp(state['next_fetch_after'], timezone.utc).isoformat(timespec='seconds')
         body += 'Next fetch: ' + due + ' or the next awake check afterward.\n\n'

@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright
-from inventory import yaay_document
+from inventory import yaay_document, SignInRequired
 
 
 class YaayCapture:
@@ -70,8 +70,13 @@ def collect_yaay(context, verify_ui=True):
     page.goto('https://yaaytravel.com/boards/?showBottomDrawer=expanded', wait_until='domcontentloaded', timeout=60000)
     deadline = time.monotonic() + 120
     while time.monotonic() < deadline and not (capture.authenticated and all(capture.complete.values())):
+        if page.get_by_test_id('app-only').count():
+            page.close()
+            from yaay_api import collect
+            return collect(context)
         if '/login' in page.url:
-            raise RuntimeError('yaay_needs_sign_in')
+            page.close()
+            raise SignInRequired('yaay_needs_sign_in')
         if capture.errors:
             break
         page.wait_for_timeout(500)
@@ -79,6 +84,7 @@ def collect_yaay(context, verify_ui=True):
     document['gaps'].extend(capture.errors)
     if not capture.authenticated:
         document['gaps'].append('authentication_not_confirmed')
+        document['status'] = 'needs_sign_in'
     if not all(capture.complete.values()):
         document['gaps'].append('pagination_incomplete')
     document['completion'] = {'authenticated': capture.authenticated,
@@ -143,6 +149,18 @@ def fresh_context(persistent):
     # reading IndexedDB/private app internals or mistaking deltas for inventory.
     return persistent.browser.new_context(storage_state={'cookies': persistent.cookies(), 'origins': []},
                                           service_workers='block', viewport={'width': 1440, 'height': 1000})
+
+
+def close_session(context, persistent):
+    try:
+        # A fresh inventory must not discard server-renewed login cookies.
+        # Keep them in Chrome's encrypted profile, never a JSON cookie export.
+        persistent.add_cookies(context.cookies())
+    finally:
+        try:
+            context.close()
+        finally:
+            persistent.close()
 
 
 def main():

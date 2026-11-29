@@ -12,10 +12,10 @@ import uuid
 from pathlib import Path
 from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright
-from collector import open_browser, fresh_context, collect_yaay
+from collector import open_browser, fresh_context, close_session, collect_yaay
 from downloader import download, DownloadError
 from instagram import advance, atomic_json
-from inventory import empty_document
+from inventory import empty_document, SignInRequired
 from publish import publish
 from transport import Transport
 
@@ -97,6 +97,8 @@ def download_yaay(context, members, work):
 
 def acquire(item, cookies, context, media, work):
     key = item['source_key']
+    if item.get('saved_id'):
+        return download_yaay(context, media.get('yaay:' + item['saved_id'], []), work), 'yaay'
     if key.startswith('instagram:'):
         try:
             return download(item['url'], cookies, work), 'instagram'
@@ -115,11 +117,25 @@ def run(support, batch, collection=None, finish=False):
     state = json.loads(state_path.read_text()) if state_path.exists() else {'retry': {}, 'issues': []}
     daily = state.get('daily_mode', False)
     now = time.time()
-    if not (collection or finish) and daily and now < state.get('next_fetch_after', 0):
+    renewed = support / 'session-renewed'
+    reconnect = renewed.exists()
+    due = state.get('next_fetch_after', 0)
+    if state.get('issues'):
+        due = min(due, state.get('last_attempt', 0) + 3600)
+    if not (collection or finish or reconnect) and now < due:
         return  # No SSH, browser, source requests or vault writes between daily runs.
-    if daily and not (collection or finish):
-        # Persist before I/O so failures/restarts cannot create frequent fetches.
-        state['next_fetch_after'] = now + 86400
+    if state.get('issues') and state.get('last_attempt') and state.get('last_success', 0) >= state['last_attempt']:
+        state.pop('last_success', None)  # Older workers marked failed scans successful.
+    if not (collection or finish):
+        # Interrupted/offline runs retry with a bound, rather than hiding for a day.
+        state['next_fetch_after'] = now + 3600
+    inventory_cycle = reconnect or not state.get('catching_up', False)
+    if reconnect:
+        renewed.unlink()
+        state['acquisition_after'] = 0
+        for retry in state.get('retry', {}).values():
+            if retry.get('reason') == 'source_access_denied':
+                retry['after'] = 0
     state['issues'] = []
     state['completed_this_run'] = 0
     state['phase'] = 'scanning'
@@ -141,7 +157,9 @@ def run(support, batch, collection=None, finish=False):
         context = fresh_context(browser)
         cookies = browser.cookies('https://www.instagram.com/')
         try:
-            if not collection and (finish or daily or time.time() - state.get('yaay_scan', 0) > 3600):
+            scan_yaay = not collection and (reconnect or finish or daily or state.get('catching_up') or time.time() - state.get('yaay_scan', 0) > 3600)
+            if scan_yaay and (reconnect or time.time() >= state.get('yaay_retry_after', 0)):
+                issue_start = len(state['issues'])
                 try:
                     document, media = collect_yaay(context)
                     submit(transport, document)
@@ -150,13 +168,19 @@ def run(support, batch, collection=None, finish=False):
                         state['yaay_scan'] = time.time()
                     else:
                         state['issues'].extend('Yaay: ' + issue for issue in document['gaps'])
+                        if document['status'] == 'needs_sign_in':
+                            state['issues'].append('Yaay needs sign-in in the collector browser.')
                 except Exception as error:
-                    state['issues'].append('Yaay scan needs attention: ' + type(error).__name__)
+                    state['issues'].append('Yaay needs sign-in in the collector browser.' if isinstance(error, SignInRequired) else 'Yaay scan needs attention: ' + type(error).__name__)
                     failed = empty_document('yaay')
-                    failed['status'] = 'failed'
+                    failed['status'] = 'needs_sign_in' if isinstance(error, SignInRequired) else 'failed'
                     submit(transport, failed)
+                state['yaay_issues'] = state['issues'][issue_start:]
+                state['yaay_retry_after'] = time.time() + 3600 if state['yaay_issues'] else 0
+            elif not collection:
+                state['issues'].extend(state.get('yaay_issues', []))
             checkpoint = support / 'instagram-scan.json'
-            if not collection and ((daily and not finish) or checkpoint.exists() or time.time() - state.get('instagram_scan', 0) > 21600):
+            if not collection and (reconnect or (daily and not finish and inventory_cycle) or checkpoint.exists() or time.time() - state.get('instagram_scan', 0) > (86400 if daily else 21600)):
                 try:
                     document = advance(context, cookies, config['instagram_saved_url'], checkpoint,
                                        page_budget=None if daily or finish else 8, thumbnail_dir=vault / 'References/Thumbnails')
@@ -166,22 +190,26 @@ def run(support, batch, collection=None, finish=False):
                         checkpoint.unlink()
                         state['instagram_scan'] = time.time()
                 except Exception as error:
-                    state['issues'].append('Instagram scan needs attention: ' + type(error).__name__)
+                    state['issues'].append('Instagram needs sign-in in the collector browser.' if isinstance(error, SignInRequired) else 'Instagram scan needs attention: ' + type(error).__name__)
                     failed = empty_document('instagram')
-                    failed['status'] = 'failed'
+                    failed['status'] = 'needs_sign_in' if isinstance(error, SignInRequired) else 'failed'
                     submit(transport, failed)
+            cookies = context.cookies('https://www.instagram.com/')
             state['phase'] = f'acquiring Instagram collection {collection}' if collection else 'backfill / catch-up'
             publish_status()
             pending = transport.request({'action': 'pending'})
+            def available(item):
+                return bool(media.get('yaay:' + item['saved_id']) if item.get('saved_id') else item['source_key'].startswith('instagram:') or media.get(item['source_key']))
             selected = [] if not finish and time.time() < state.get('acquisition_after', 0) else [item for item in pending if (selected_keys is None or item['source_key'] in selected_keys)
-                and (item['source_key'].startswith('instagram:') or media.get(item['source_key']))
-                and (finish or state['retry'].get(item['source_key'], {}).get('after', 0) <= time.time())]
+                and available(item)
+                and (finish or state['retry'].get(item.get('retry_key', item['source_key']), {}).get('after', 0) <= time.time())]
             if not finish:
                 selected = selected[:batch]
             failures = 0
             for item in selected:
                 key = item['source_key']
-                work = support / 'downloads' / hashlib.sha256(key.encode()).hexdigest()
+                retry_key = item.get('retry_key', key)
+                work = support / 'downloads' / hashlib.sha256(retry_key.encode()).hexdigest()
                 work.mkdir(parents=True, exist_ok=True)
                 try:
                     files, via = acquire(item, cookies, context, media, work)
@@ -194,21 +222,24 @@ def run(support, batch, collection=None, finish=False):
                             thumbnail(member['file'], vault / 'References/Thumbnails' / (asset['id'] + '.jpg'))
                         except Exception:
                             state['issues'].append('One thumbnail could not be generated; original retained.')
-                    transport.request({'action': 'complete_post', 'source_key': key, 'assets': receipt})
+                    completion = {'action': 'complete_post', 'source_key': key, 'assets': receipt}
+                    if item.get('saved_id'):
+                        completion.update(action='complete_saved_version', saved_id=item['saved_id'], version=item['version'])
+                    transport.request(completion)
                     # No permanent local full-media cache. Delete only the exact
                     # temporary members acknowledged in this completed receipt.
                     for member in files:
                         member['file'].unlink()
                     if not any(work.iterdir()):
                         work.rmdir()
-                    state['retry'].pop(key, None)
+                    state['retry'].pop(retry_key, None)
                     state['completed_this_run'] = state.get('completed_this_run', 0) + 1
                 except Exception as error:
                     failures += 1
-                    attempts = state['retry'].get(key, {}).get('attempts', 0) + 1
-                    state['retry'][key] = {'attempts': attempts, 'after': time.time() + min(7 * 86400, 3600 * 2 ** min(attempts, 8)), 'error': type(error).__name__}
+                    attempts = state['retry'].get(retry_key, {}).get('attempts', 0) + 1
+                    state['retry'][retry_key] = {'source_key': key, 'attempts': attempts, 'after': time.time() + min(7 * 86400, 3600 * 2 ** min(attempts, 8)), 'error': type(error).__name__}
                     if isinstance(error, DownloadError):
-                        state['retry'][key].update(reason=error.reason, details=error.details)
+                        state['retry'][retry_key].update(reason=error.reason, details=error.details)
                     # An explicit finish attempts each original once, but stops
                     # on access/rate failures rather than hammering the source.
                     if finish and (not isinstance(error, DownloadError) or error.reason in {'rate_limited', 'source_access_denied'}):
@@ -224,23 +255,42 @@ def run(support, batch, collection=None, finish=False):
             # Failed originals remain retryable without keeping initial polling alive.
             if (not collection and not daily and state.get('yaay_scan') and state.get('instagram_scan')
                     and not checkpoint.exists() and not state['issues']
-                    and all(item['source_key'] in state['retry'] for item in remaining)):
+                    and all(item.get('retry_key', item['source_key']) in state['retry'] for item in remaining)):
                 state.update(daily_mode=True, next_fetch_after=time.time() + 86400)
-            state['phase'] = 'waiting for daily catch-up' if state.get('daily_mode') else 'waiting for next awake backfill batch'
             state['pending_posts'] = len(remaining)
             state['retry_posts'] = len(state['retry'])
-            state['last_success'] = time.time()
+            state['last_run_finished'] = time.time()
+            if not (collection or finish):
+                available_remaining = [item for item in remaining if available(item)]
+                state['catching_up'] = bool(available_remaining) and not any(i.startswith('Instagram') for i in state['issues'])
+                if state['catching_up']:
+                    state['phase'] = 'catching up automatically' + (' — another source needs attention' if state['issues'] else '')
+                    earliest = min(state['retry'].get(i.get('retry_key', i['source_key']), {}).get('after', 0) for i in available_remaining)
+                    state['next_fetch_after'] = max(time.time() + 60, earliest, state.get('acquisition_after', 0))
+                elif state['issues']:
+                    state['phase'] = 'sign-in required' if any('sign-in' in issue for issue in state['issues']) else 'inventory incomplete — automatic retry'
+                    state['next_fetch_after'] = time.time() + 3600
+                elif remaining:
+                    state['phase'] = 'waiting for source media — automatic retry'
+                    state['next_fetch_after'] = time.time() + 3600
+                elif checkpoint.exists() or not (state.get('yaay_scan') and state.get('instagram_scan')):
+                    state['phase'] = 'inventory incomplete — automatic continuation'
+                    state['next_fetch_after'] = time.time() + 60
+                else:
+                    state['phase'] = 'up to date — waiting for daily inventory'
+                    state['daily_mode'] = True
+                    state['next_fetch_after'] = time.time() + 86400
+                    state['last_success'] = time.time()
             publish_status()
         finally:
-            context.close()
-            browser.close()
+            close_session(context, browser)
     print(json.dumps({k: state.get(k) for k in ('phase', 'pending_posts', 'retry_posts', 'issues')}), flush=True)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--support', type=Path, required=True)
-    parser.add_argument('--batch', type=int, default=12)
+    parser.add_argument('--batch', type=int, default=48)
     parser.add_argument('--instagram-collection', help='Acquire only current members of this exact collection ID, without rescanning or changing the daily due time. Retry cooldowns still apply.')
     parser.add_argument('--finish-backfill', action='store_true', help='Explicitly finish inventory pagination and attempt every pending original once, including prior failures. Stop on source access/rate errors; preserve the daily schedule.')
     args = parser.parse_args()
