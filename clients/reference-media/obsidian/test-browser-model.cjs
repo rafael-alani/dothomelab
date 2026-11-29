@@ -68,3 +68,9 @@ test('Yaay browsing selects the current native saved version while Instagram ret
   assert.deepEqual(browse(lib, 'instagram', 'all')[0].assets.map(a => a.id), [original.id]);
   assert.deepEqual(browse(lib, 'yaay', 'all')[0].assets.map(a => a.id), [saved.id]);
 });
+
+test('a pending Yaay variant does not label a completed Instagram original incomplete', () => {
+  const data = catalog();
+  data.acquisitions[0] = { source_key: 'instagram:Grind', status: 'partial', members: [{ id: '3'.repeat(64), ordinal: 0, via: 'instagram' }] };
+  assert.equal(browse(library(data), 'instagram', 'grind').find(p => p.key === 'instagram:Grind').status, 'archived');
+});

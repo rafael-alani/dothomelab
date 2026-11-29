@@ -82,6 +82,7 @@ function library(catalog) {
     post.assets.sort((a, b) => a.ordinal - b.ordinal || a.id.localeCompare(b.id));
     post.expected = origins.find(i => i.metadata?.carousel_members?.length)?.metadata.carousel_members || [];
     post.status = acquisitions.get(post.key)?.status || (post.assets.length ? 'unverified' : 'pending');
+    post.originalStatus = acquisitions.get(post.key)?.members?.length ? 'archived' : post.status;
     post.savedCopy = acquisitions.get(post.key)?.members?.some(m => m.via === 'yaay') || post.assets.some(a => a.savedVersion);
     post.search = [post.key, ...origins.flatMap(i => [i.id, i.metadata?.title, i.metadata?.caption, i.metadata?.description, i.metadata?.attribution])].filter(Boolean).join(' ').toLocaleLowerCase();
   }
@@ -124,7 +125,8 @@ function browse(lib, source, collection, { search = '', order = 'source', histor
     const ids = new Set(post.memberships.filter(matches).map(m => m.item_id));
     const saved = post.assets.filter(a => a.savedVersion && ids.has(a.savedId) && (!lib.savedVersions.has(a.savedId) || lib.savedVersions.get(a.savedId) === a.savedVersion));
     const originals = post.assets.filter(a => !a.savedVersion);
-    return { ...post, assets: source === 'yaay' && saved.length ? saved : originals.length ? originals : post.assets };
+    return { ...post, status: source === 'instagram' ? post.originalStatus : post.status,
+      assets: source === 'yaay' && saved.length ? saved : originals.length ? originals : post.assets };
   });
 }
 
