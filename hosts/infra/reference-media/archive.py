@@ -188,7 +188,7 @@ class Archive:
         for row in self.db.execute("""SELECT id,source_key,url,metadata FROM source_items s WHERE source='yaay'
             AND EXISTS(SELECT 1 FROM membership_entries m WHERE m.source=s.source AND m.item_id=s.id AND m.active=1)"""):
             metadata = json.loads(row['metadata'])
-            if metadata.get('availability') != 'ready' or not metadata.get('carousel_members'):
+            if not self.saved_download_candidate(metadata):
                 continue
             version = self.saved_manifest(metadata)
             if not self.db.execute('SELECT 1 FROM saved_versions WHERE saved_id=? AND version=?', (row['id'], version)).fetchone():
@@ -197,6 +197,11 @@ class Archive:
         # A disconnected Yaay account must not hide a downloadable original.
         # Originals and native saved versions have independent completion proof.
         return originals + versions
+
+    @staticmethod
+    def saved_download_candidate(metadata):
+        return bool(metadata.get('carousel_members')) and (metadata.get('availability') == 'ready'
+                                                          or metadata.get('explicit_media_urls') is True)
 
     @staticmethod
     def saved_manifest(metadata):
@@ -311,7 +316,7 @@ class Archive:
             metadata = item['metadata']
             if item['source'] == 'yaay' and item['id'] in active_saved_ids and metadata.get('carousel_members'):
                 version = self.saved_manifest(metadata)
-                status = 'archived' if (item['id'], version) in completed_versions else 'pending' if metadata.get('availability') == 'ready' else 'unavailable'
+                status = 'archived' if (item['id'], version) in completed_versions else 'pending' if self.saved_download_candidate(metadata) else 'unavailable'
                 current_versions.append({'saved_id': item['id'], 'source_key': item['source_key'], 'version': version, 'status': status})
         entries = [dict(row) for row in self.db.execute('SELECT * FROM membership_entries ORDER BY source,collection_id,ordinal,identity')]
         acquisitions = [{'source_key': row['source_key'], 'status': 'archived',

@@ -107,7 +107,9 @@ its visible public profile, then downloads native media through the same
 scheduled acquisition flow. This needs no Yaay session. The share link stays in
 private operator configuration; never put it or media URLs in Git. No board is
 made public by the collector. The fallback always reports partial coverage:
-private/unfiled saves and removals cannot be verified, and existing global
+private/unfiled saves and removals cannot be verified. Explicit retained video
+URLs remain eligible even if Yaay labels the save unsupported; a source status
+alone never proves a successful download. Existing global
 All saved/Unfiled ordering is retained. Sign-in is still needed for full coverage.
 
 For an existing collector, `python3 clients/reference-media/install.py --enable`

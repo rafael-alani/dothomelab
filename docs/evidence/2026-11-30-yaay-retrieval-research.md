@@ -212,5 +212,19 @@ demonstrates why re-fetching original links alone cannot certify Yaay copies.
 Public schema and sanitized probe evidence are retained outside Git at
 `/Users/rafael/Library/Application Support/dothomelab-references/reconciliation/20261130-yaay-research/`.
 They are operator-owned research evidence for the pending authenticated test;
-retain until Yaay recovery is accepted. The archive endpoint and Obsidian plugin require no change for this fallback.
-Collector release and scheduled acquisition evidence follow after installation.
+retain until Yaay recovery is accepted. The Obsidian plugin requires no change for this fallback. The first scheduled
+run exposed a second cause of missing native receipts: ten public saves,
+including the mochi video, have Yaay state `unsupported_content` despite explicit
+readable video URLs. The prior archive queued only saves marked `ready`.
+
+The correction retains the source state and records a separate boolean for
+explicit media URLs. A cover image alone, or an additional video with only a
+thumbnail, does not set that flag. The archive and reconciliation check now
+accept either normal ready state or a complete explicit media manifest as an
+acquisition candidate. They still require actual downloaded files, media-kind
+validation and ordered receipts before marking it archived. No schema change,
+manual completion or relabeling of Yaay's source state is involved.
+
+Verification for this follow-up: 57 client Python checks and 33 archive/transcript
+Python checks pass. The prior 23 Node checks cover the unchanged display model.
+Collector/endpoint revisions and final scheduled acquisition results follow below.

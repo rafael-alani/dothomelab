@@ -27,7 +27,10 @@ membership-instance, carousel-position and immutable asset identities. This
 preserves multiple memberships and repeated entries while deduplicating media.
 The additive `saved_versions` ledger binds each Yaay native saved ID and ordered
 manifest to exact asset IDs. It verifies count, ordinals and media kinds before
-completion and retains preceding versions and original receipts. Roll back code
+completion and retains preceding versions and original receipts. Yaay's processing
+status is separate from acquisition eligibility: explicit media URLs can queue a
+retained video even when Yaay labels it unsupported. A thumbnail-only candidate
+cannot assert a video URL; downloaded files must still pass media validation. Roll back code
 without dropping this table or restoring an older catalog over newer media.
 
 ## Local transcript enrichment

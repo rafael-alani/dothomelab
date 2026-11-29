@@ -44,6 +44,9 @@ class SourceAuditTests(unittest.TestCase):
         self.assertEqual(audit.compare(ledger, observation)['receipt_discrepancies'], [])
         observation['items'][0]['metadata']['availability'] = 'not_found'
         self.assertEqual(audit.compare(ledger, observation)['unavailable_saved_items'], ['saved'])
+        observation['items'][0]['metadata'].update(availability='unsupported_content', explicit_media_urls=True)
+        self.assertEqual(audit.compare(ledger, observation)['unavailable_saved_items'], [])
+        self.assertEqual(audit.compare(ledger, observation)['receipt_discrepancies'], [])
 
     def test_api_proof_checks_connected_cursors_and_terminal_page(self):
         pages = [{'after': None, 'next': 'digest', 'more': True}, {'after': 'digest', 'next': None, 'more': False}]

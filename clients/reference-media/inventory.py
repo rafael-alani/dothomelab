@@ -69,6 +69,10 @@ def yaay_document(boards, saved):
         elif additional and key.startswith('instagram:') and all(m['id'].startswith(prefix) and m['id'][len(prefix):].isdigit() for m in additional):
             additional = sorted(additional, key=lambda m: int(m['id'][len(prefix):]))
         members = [item] + additional
+        # Yaay can label a playable retained video unsupported_content. A cover
+        # alone is not evidence of a downloadable video or complete carousel.
+        metadata['explicit_media_urls'] = all(bool(m.get('videoUrl') or
+            (m.get('contentType') == 'image' and m.get('thumbnailUrl'))) for m in members)
         for ordinal, member in enumerate(members):
             metadata['carousel_members'].append({'id': member['id'], 'ordinal': ordinal,
                                                 'kind': member.get('contentType', member.get('savedType'))})

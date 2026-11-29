@@ -52,7 +52,8 @@ def compare(ledger, observed, media_kinds=None):
                 result['media_metadata_changes'].append({'id': identity, 'source_key': item['source_key'],
                                                          'source': expected, 'server': stored[identity]['members']})
         if source == 'yaay':
-            if item.get('metadata', {}).get('availability') != 'ready' or not expected:
+            metadata = item.get('metadata', {})
+            if not expected or not (metadata.get('availability') == 'ready' or metadata.get('explicit_media_urls') is True):
                 result['unavailable_saved_items'].append(identity)
                 continue
             version = hashlib.sha256(json.dumps(expected, sort_keys=True, separators=(',', ':')).encode()).hexdigest()

@@ -6,6 +6,20 @@ from instagram import normalize
 
 
 class InventoryTests(unittest.TestCase):
+    def test_processing_failure_does_not_hide_explicit_media_or_promote_a_cover(self):
+        saved = {'s': {'item': {'id': 's', 'state': 'unsupported_content',
+            'videoUrl': 'https://cdn.invalid/video', 'thumbnailUrl': 'https://cdn.invalid/cover'}}}
+        document, _ = yaay_document({}, saved)
+        self.assertTrue(document['items'][0]['metadata']['explicit_media_urls'])
+        self.assertEqual(document['items'][0]['metadata']['availability'], 'unsupported_content')
+        saved['s']['additionalContent'] = [{'id': 'missing', 'contentType': 'video', 'thumbnailUrl': 'https://cdn.invalid/cover'}]
+        document, _ = yaay_document({}, saved)
+        self.assertFalse(document['items'][0]['metadata']['explicit_media_urls'])
+        saved['s'].pop('additionalContent')
+        saved['s']['item'].pop('videoUrl')
+        document, _ = yaay_document({}, saved)
+        self.assertFalse(document['items'][0]['metadata']['explicit_media_urls'])
+
     def test_username_qualified_reel_links_share_the_canonical_post_identity(self):
         from inventory import identity
         self.assertEqual(identity('https://www.instagram.com/creator/reel/ABC/?igsh=discard', 'save'),

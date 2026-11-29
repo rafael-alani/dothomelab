@@ -127,6 +127,19 @@ class ArchiveTests(unittest.TestCase):
             self.archive.complete_saved_version({**changed, 'assets': [{'id': copy_id, 'ordinal': 0}]})
         self.assertEqual(len(self.archive.catalog()['saved_versions']), 1)
 
+    def test_unsupported_processing_state_with_explicit_media_is_queued_not_completed(self):
+        self.document['items'][0]['metadata'].update(availability='unsupported_content', explicit_media_urls=True,
+            carousel_members=[{'id': 'saved', 'ordinal': 0, 'media_kind': 'video'}])
+        self.archive.inventory(self.document)
+        self.assertEqual(len([j for j in self.archive.pending() if j.get('saved_id') == 'saved']), 1)
+        self.assertEqual(self.archive.catalog()['current_saved_versions'][0]['status'], 'pending')
+        self.assertEqual(self.archive.catalog()['saved_versions'], [])
+        self.document['scan_id'] = 'missing-video'
+        self.document['items'][0]['metadata']['explicit_media_urls'] = False
+        self.archive.inventory(self.document)
+        self.assertFalse(any(j.get('saved_id') for j in self.archive.pending()))
+        self.assertEqual(self.archive.catalog()['current_saved_versions'][0]['status'], 'unavailable')
+
     def test_cycles_and_conflicting_scan_retry_fail_atomically(self):
         broken = copy.deepcopy(self.document)
         broken['collections'][0]['parent'] = 'two'
