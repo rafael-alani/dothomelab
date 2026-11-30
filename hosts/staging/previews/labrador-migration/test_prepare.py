@@ -29,7 +29,8 @@ class MigrationRecipeTests(unittest.TestCase):
                     'libraryArtifacts': {'librador': {'version': 'migration-SNAPSHOT', 'sha256': 'e' * 64}}}
         (artifacts / 'manifest.json').write_text(json.dumps(manifest))
         env = {'BRANCHLINE_SOURCE': str(source), 'BRANCHLINE_PREVIEW_DIR': str(preview),
-               'BRANCHLINE_SHA': 'a' * 40, 'LABRADOR_ARTIFACTS': str(artifacts)}
+               'BRANCHLINE_SHA': 'a' * 40, 'LABRADOR_ARTIFACTS': str(artifacts),
+               'BRANCHLINE_PORT': '12900', 'LABRADOR_NODE_IMAGE': 'node@sha256:' + 'f' * 64}
         return artifacts, source, preview, manifest, env
 
     def test_selected_core_and_pinned_skills_are_distinct_verified_inputs(self):
@@ -49,7 +50,12 @@ class MigrationRecipeTests(unittest.TestCase):
             self.assertEqual(saved['skillsSha'], 'b' * 40)
             self.assertEqual(saved['sourceShas'], {**manifest['sourceShas'], 'labracore': 'a' * 40})
             self.assertEqual(saved['libraryArtifacts'], manifest['libraryArtifacts'])
-            self.assertIn('internal: true', (preview / 'compose.override.yaml').read_text())
+            overlay = (preview / 'compose.ingress.yaml').read_text()
+            self.assertIn('internal: true', overlay)
+            self.assertIn('skills:\n    ports: !override []\n    networks: [default]', overlay)
+            self.assertIn('networks: [default, ingress]', overlay)
+            self.assertIn('127.0.0.1:12900:8080', overlay)
+            self.assertEqual((preview / 'ingress/ingress.mjs').read_bytes(), prepare.HERE.joinpath('ingress.mjs').read_bytes())
             self.assertEqual(json.loads((artifacts / 'manifest.json').read_text()), manifest)
 
     def test_changed_dependencies_fail_before_building(self):
@@ -89,6 +95,8 @@ class MigrationRecipeTests(unittest.TestCase):
                 self.assertEqual(copied.stat().st_mode & 0o777, 0o755 if copied.is_dir() else 0o644)
             self.assertEqual((preview / 'mysql').stat().st_mode & 0o777, 0o700)
             self.assertEqual(private_env.stat().st_mode & 0o777, 0o600)
+            self.assertEqual((preview / 'ingress').stat().st_mode & 0o777, 0o755)
+            self.assertEqual((preview / 'ingress/ingress.mjs').stat().st_mode & 0o777, 0o644)
 
     def test_pinned_source_tampering_and_path_escape_are_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:

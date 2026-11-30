@@ -26,7 +26,7 @@ commits. Dependency and LabraCore source inputs are pinned outside those branche
 The optional [migration recipe](../previews/labrador-migration/README.md) attaches
 to `local-labracore`: its selected Core snapshot runs with a pinned migrated Skill
 Circuits UI and explicit Librador/Labradoor dependencies. It has its own queue,
-socket and ports 12900–12919, one running slot and a 3 GiB service budget. Both
+socket and ports 12900–12919, one running slot and a 3 GiB + 64 MiB service budget. Both
 recipes share a build lock; default previews remain independent. The gateway
 checks both sockets and refuses duplicate active ownership of a port.
 

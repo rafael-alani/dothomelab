@@ -48,16 +48,16 @@ def configuration(revision, installed, cleanup, images):
         'cleanup': ['python3', str(cleanup)], 'cleanupDeletesData': True,
         'disposableVolumeTargets': ['/home/gradle/.gradle'],
         'ownedImages': ['branchline-skills:{id}', 'branchline-labracore:{id}'],
-        'maxServices': 3, 'maxEnvironmentMemoryBytes': 3 * 1024**3,
+        'maxServices': 4, 'maxEnvironmentMemoryBytes': 3 * 1024**3 + 64 * 1024**2,
         'healthTimeoutSeconds': 900,
         'recipe': {
             'revision': revision, 'prepare': ['python3', str(installed)],
-            'composeFiles': ['{preview}/skills-source/end_to_end/compose.yml', '{preview}/compose.override.yaml'],
+            'composeFiles': ['{preview}/skills-source/end_to_end/compose.yml', '{preview}/compose.override.yaml', '{preview}/compose.ingress.yaml'],
             'envFile': '{preview}/runtime.env',
             'environment': {'LABRADOR_ARTIFACTS': str(ARTIFACTS), 'LABRADOR_BIND_IP': '192.168.0.114',
                             'LABRADOR_APP_MEMORY': '2g', 'LABRADOR_APP_CPUS': '2', **images},
-            'allowedServices': ['database', 'skills', 'jaeger'],
-            'allowedImages': ['branchline-skills:{id}', database, 'cr.jaegertracing.io/jaegertracing/jaeger:2.10.0'],
+            'allowedServices': ['database', 'skills', 'jaeger', 'ingress'],
+            'allowedImages': ['branchline-skills:{id}', database, 'cr.jaegertracing.io/jaegertracing/jaeger:2.10.0', images['LABRADOR_NODE_IMAGE']],
             'urlTemplate': 'https://bl-{port}.staging.rafael.media',
             'healthUrl': 'http://192.168.0.114:{port}/',
         },
@@ -84,6 +84,7 @@ def main():
     if not (workspace / 'graph.json').is_file() or not (workspace / 'repository.git').is_dir():
         raise RuntimeError('Import the local-labracore workspace before enabling migration previews')
     recipe = HERE.parent / 'previews/labrador-migration/prepare.py'
+    ingress = recipe.with_name('ingress.mjs')
     shared = HERE.parent / 'previews/labrador/prepare.py'
     cleanup = HERE.parent / 'previews/labrador/cleanup.py'
     spec = importlib.util.spec_from_file_location('migration_recipe', recipe)
@@ -95,10 +96,10 @@ def main():
     if Path(SOCKET).exists():
         if any(item['status'] in ['building', 'starting', 'stopping'] for item in state(SOCKET)['environments']):
             raise RuntimeError('Finish active migration preview operations before replacing its runner')
-    revision = hashlib.sha256(recipe.read_bytes() + shared.read_bytes() + cleanup.read_bytes()
+    revision = hashlib.sha256(recipe.read_bytes() + ingress.read_bytes() + shared.read_bytes() + cleanup.read_bytes()
                               + (ARTIFACTS / 'manifest.json').read_bytes()).hexdigest()
     recipe_dir = Path('/opt/branchline-recipes/migration') / revision
-    for source, relative in [(recipe, 'labrador-migration/prepare.py'), (shared, 'labrador/prepare.py'), (cleanup, 'labrador/cleanup.py')]:
+    for source, relative in [(recipe, 'labrador-migration/prepare.py'), (ingress, 'labrador-migration/ingress.mjs'), (shared, 'labrador/prepare.py'), (cleanup, 'labrador/cleanup.py')]:
         target = recipe_dir / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         if target.exists() and target.read_bytes() != source.read_bytes():

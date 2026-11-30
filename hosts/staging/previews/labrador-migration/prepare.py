@@ -29,6 +29,53 @@ def checked_manifest(artifacts):
     return manifest
 
 
+def ingress_overlay(directory, environ):
+    bind = environ.get('LABRADOR_BIND_IP', '127.0.0.1')
+    published = int(environ['BRANCHLINE_PORT'])
+    image = environ['LABRADOR_NODE_IMAGE']
+    health = "require('http').get('http://127.0.0.1:8080/',r=>{r.resume();process.exit(r.statusCode<400?0:1)}).on('error',()=>process.exit(1)).setTimeout(3000,function(){this.destroy()})"
+    return f'''services:
+  skills:
+    ports: !override []
+    networks: [default]
+  database:
+    networks: [default]
+  ingress:
+    image: {json.dumps(image)}
+    command: ["node", "/preview/ingress.mjs"]
+    user: "1000:1000"
+    read_only: true
+    ports:
+      - {json.dumps(f'{bind}:{published}:8080')}
+    networks: [default, ingress]
+    depends_on:
+      skills:
+        condition: service_healthy
+    volumes:
+      - {json.dumps(str(directory / 'ingress') + ':/preview:ro')}
+    restart: unless-stopped
+    mem_limit: 64m
+    cpus: 0.25
+    pids_limit: 64
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    labels:
+      wud.watch: "false"
+    logging:
+      driver: json-file
+      options: {{max-size: 10m, max-file: "3"}}
+    healthcheck:
+      test: ["CMD", "node", "-e", {json.dumps(health)}]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+networks:
+  default:
+    internal: true
+  ingress: {{}}
+'''
+
+
 def prepare(environ=os.environ):
     source = Path(environ['BRANCHLINE_SOURCE']).resolve()
     directory = Path(environ['BRANCHLINE_PREVIEW_DIR']).resolve()
@@ -54,14 +101,20 @@ def prepare(environ=os.environ):
     selected['coreSource'] = {str(file.relative_to(source)): labrador.digest(file)
                               for file in (source / 'src/main').rglob('*') if file.is_file()}
     labrador.prepare({**environ, 'BRANCHLINE_SOURCE': str(skills)}, core_source=source, manifest=selected)
-    # Release-history clients have fixed external endpoints; preview runtime stays offline.
-    with (directory / 'compose.override.yaml').open('a') as compose:
-        compose.write('\nnetworks:\n  default:\n    internal: true\n')
+    # Docker suppresses published ports on an internal network. Only the fixed-target
+    # HTTP proxy joins the ingress bridge; application clients retain no external route.
+    ingress = directory / 'ingress'
+    ingress.mkdir(exist_ok=True)
+    ingress.chmod(0o755)
+    shutil.copyfile(HERE / 'ingress.mjs', ingress / 'ingress.mjs')
+    (ingress / 'ingress.mjs').chmod(0o644)
+    (directory / 'compose.ingress.yaml').write_text(ingress_overlay(directory, environ))
     provenance_path = directory / 'build-provenance.json'
     provenance = json.loads(provenance_path.read_text())
     provenance.update(coreSha=environ['BRANCHLINE_SHA'], skillsSha=manifest['skillsSha'],
                       recipeSha256=labrador.digest(Path(__file__)),
                       sharedRecipeSha256=labrador.digest(HERE.parent / 'labrador/prepare.py'),
+                      ingressSha256=labrador.digest(HERE / 'ingress.mjs'),
                       sourceShas={**manifest.get('sourceShas', {}), 'labracore': environ['BRANCHLINE_SHA'],
                                   'skills': manifest['skillsSha']},
                       libraryArtifacts=manifest.get('libraryArtifacts', {}))

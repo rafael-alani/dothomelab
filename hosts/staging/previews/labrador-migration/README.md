@@ -36,10 +36,14 @@ and packaging helpers. Public base-image/package retrieval happens during
 preparation; Java compilation and frontend compilation have no network. Gradle
 and GitLab are never invoked on staging.
 
-The merged runtime network is `internal: true`. Core, Skill Circuits and MySQL
-communicate within this preview, while fixed external release-history endpoints
-and other production integrations remain unreachable. This is deliberate fixture
-acceptance, not proof of those integrations.
+Core, Skill Circuits and MySQL use an `internal: true` network. A 64 MiB Node HTTP
+entry point joins that network and a separate ordinary ingress bridge, forwarding
+only to the fixed Skill Circuits service. Only this entry point publishes the
+allocated port. Docker's internal network suppresses published-port connectivity,
+so the separate entry point preserves browser access without giving application
+clients an external route. Fixed release-history endpoints and other production
+integrations remain unreachable. This is deliberate fixture acceptance, not
+proof of those integrations.
 
 ## Install and use
 
@@ -71,7 +75,7 @@ Skills, libraries, dependency manifest and both preparation scripts.
 
 The runner owns `/run/branchline-preview/migration.sock`,
 `branchline/migration-runner.json`, `branchline/migration-preview-state`, and ports
-12900–12919. It allows one build and one running preview, with a 3 GiB total
+12900–12919. It allows one build and one running preview, with a 3 GiB + 64 MiB total
 service limit. Runtime directories remain under the existing `staging/previews`
 root, with globally unique preview IDs. The private gateway queries both runner
 sockets and requires exactly one active record for the allocated port; an
