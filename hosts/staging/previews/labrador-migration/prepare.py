@@ -56,7 +56,9 @@ def prepare(environ=os.environ):
     provenance.update(coreSha=environ['BRANCHLINE_SHA'], skillsSha=manifest['skillsSha'],
                       recipeSha256=labrador.digest(Path(__file__)),
                       sharedRecipeSha256=labrador.digest(HERE.parent / 'labrador/prepare.py'),
-                      libraries=manifest.get('libraries', {}))
+                      sourceShas={**manifest.get('sourceShas', {}), 'labracore': environ['BRANCHLINE_SHA'],
+                                  'skills': manifest['skillsSha']},
+                      libraryArtifacts=manifest.get('libraryArtifacts', {}))
     provenance_path.write_text(json.dumps(provenance, indent=2) + '\n')
 
 

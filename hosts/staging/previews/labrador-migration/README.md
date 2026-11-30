@@ -22,8 +22,10 @@ Its manifest extends the [existing Labrador contract](../labrador/README.md):
   `skillsSha` records that integration commit. Include its frontend, existing
   Dockerfiles, E2E Compose, fixture configuration and initialization SQL.
 - `coreBuildContracts` and `skillsBuildContracts` allow reviewed
-  `build.gradle.kts` hashes. `libraries` can record the source commits and built
-  hashes for Librador and Labradoor.
+  `build.gradle.kts` hashes. `sourceShas` records the four application/library
+  commits, and `libraryArtifacts` records the versions and built hashes for
+  Librador and Labradoor. Preview provenance retains these fields, replacing
+  the Core source SHA with the selected branch's actual commit.
 
 The adjacent `builder-images.json` requires exactly `LABRADOR_JAVA_IMAGE`,
 `LABRADOR_NODE_IMAGE` and `LABRADOR_DATABASE_IMAGE`, each pinned by SHA-256 image

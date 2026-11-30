@@ -23,7 +23,9 @@ class MigrationRecipeTests(unittest.TestCase):
         digest = lambda text: hashlib.sha256(text.encode()).hexdigest()
         manifest = {'dependencies': {'core': [], 'skills': []}, 'coreSource': {}, 'skillsSha': 'b' * 40,
                     'skillsSource': {'build.gradle.kts': digest('skills build')},
-                    'coreBuildContracts': [digest('core build')], 'skillsBuildContracts': [digest('skills build')]}
+                    'coreBuildContracts': [digest('core build')], 'skillsBuildContracts': [digest('skills build')],
+                    'sourceShas': {'labracore': 'c' * 40, 'skills': 'b' * 40, 'librador': 'd' * 40},
+                    'libraryArtifacts': {'librador': {'version': 'migration-SNAPSHOT', 'sha256': 'e' * 64}}}
         (artifacts / 'manifest.json').write_text(json.dumps(manifest))
         env = {'BRANCHLINE_SOURCE': str(source), 'BRANCHLINE_PREVIEW_DIR': str(preview),
                'BRANCHLINE_SHA': 'a' * 40, 'LABRADOR_ARTIFACTS': str(artifacts)}
@@ -44,6 +46,8 @@ class MigrationRecipeTests(unittest.TestCase):
             saved = json.loads((preview / 'build-provenance.json').read_text())
             self.assertEqual(saved['coreSha'], 'a' * 40)
             self.assertEqual(saved['skillsSha'], 'b' * 40)
+            self.assertEqual(saved['sourceShas'], {**manifest['sourceShas'], 'labracore': 'a' * 40})
+            self.assertEqual(saved['libraryArtifacts'], manifest['libraryArtifacts'])
             self.assertIn('internal: true', (preview / 'compose.override.yaml').read_text())
             self.assertEqual(json.loads((artifacts / 'manifest.json').read_text()), manifest)
 
