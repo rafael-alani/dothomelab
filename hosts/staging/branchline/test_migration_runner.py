@@ -2,6 +2,7 @@ import importlib.util
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location('installer', Path(__file__).with_name('install-migration-runner.py'))
 installer = importlib.util.module_from_spec(spec)
@@ -9,6 +10,23 @@ spec.loader.exec_module(installer)
 
 
 class MigrationRunnerTests(unittest.TestCase):
+    def test_configuration_pins_resolved_bundle_when_alias_changes(self):
+        images = {name: 'image@sha256:' + 'a' * 64 for name in
+                  ['LABRADOR_JAVA_IMAGE', 'LABRADOR_NODE_IMAGE', 'LABRADOR_DATABASE_IMAGE']}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            first, second, alias = root / 'artifacts-v1', root / 'artifacts-v2', root / 'artifacts'
+            first.mkdir()
+            second.mkdir()
+            alias.symlink_to(first.name, target_is_directory=True)
+            with patch.object(installer, 'ARTIFACTS', alias):
+                original = installer.configuration('revision', root / 'prepare.py', root / 'cleanup.py', images)
+                alias.unlink()
+                alias.symlink_to(second.name, target_is_directory=True)
+                updated = installer.configuration('revision', root / 'prepare.py', root / 'cleanup.py', images)
+            self.assertEqual(original['recipe']['environment']['LABRADOR_ARTIFACTS'], str(first.resolve()))
+            self.assertEqual(updated['recipe']['environment']['LABRADOR_ARTIFACTS'], str(second.resolve()))
+
     def test_install_refuses_port_collision_unpinned_images_and_old_unlocked_recipe(self):
         images = {name: 'image@sha256:' + 'a' * 64 for name in
                   ['LABRADOR_JAVA_IMAGE', 'LABRADOR_NODE_IMAGE', 'LABRADOR_DATABASE_IMAGE']}

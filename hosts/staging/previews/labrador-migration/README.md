@@ -11,6 +11,9 @@ contract needs a reviewed bundle before it can run.
 
 The operator supplies
 `/srv/appdata/docker/staging/branchline-artifacts/labrador-migration/artifacts`.
+This can be a symlink to a retained immutable versioned bundle such as
+`artifacts-v2`; installation pins the resolved directory in the runner
+configuration, so changing the alias does not change an installed recipe's inputs.
 Its manifest extends the [existing Labrador contract](../labrador/README.md):
 
 - `dependencies.core` and `dependencies.skills` list the compile/runtime JARs

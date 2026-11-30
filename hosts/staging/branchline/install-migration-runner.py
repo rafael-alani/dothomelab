@@ -54,7 +54,7 @@ def configuration(revision, installed, cleanup, images):
             'revision': revision, 'prepare': ['python3', str(installed)],
             'composeFiles': ['{preview}/skills-source/end_to_end/compose.yml', '{preview}/compose.override.yaml', '{preview}/compose.ingress.yaml'],
             'envFile': '{preview}/runtime.env',
-            'environment': {'LABRADOR_ARTIFACTS': str(ARTIFACTS), 'LABRADOR_BIND_IP': '192.168.0.114',
+            'environment': {'LABRADOR_ARTIFACTS': str(ARTIFACTS.resolve()), 'LABRADOR_BIND_IP': '192.168.0.114',
                             'LABRADOR_APP_MEMORY': '2g', 'LABRADOR_APP_CPUS': '2', **images},
             'allowedServices': ['database', 'skills', 'jaeger', 'ingress'],
             'allowedImages': ['branchline-skills:{id}', database, 'cr.jaegertracing.io/jaegertracing/jaeger:2.10.0', images['LABRADOR_NODE_IMAGE']],
