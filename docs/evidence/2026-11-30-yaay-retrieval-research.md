@@ -1,18 +1,22 @@
 # Yaay retrieval alternatives — 2026-11-30
 
-There are alternatives: a working public-video delivery path, a live saved-library
-API, an official sign-in surface at **yaay.link**, account export, and the native
-app on Apple Silicon. The user-supplied Cooking share link resolves through the public API to the
-requested persimmon mochi save, by `doriss_dessert`, created November 29. All
-14 Cooking videos returned valid MP4 headers without login. Its linked public
-profile exposes 21 boards, 86 memberships and 85 distinct saves; eight are new
-to the archive inventory. This supports a scheduled partial fallback. It does
-not establish access to private or unfiled saves; authenticated library access
-or an account export is still needed to verify the entire library.
+The supplied share link led to a working automatic retrieval route. **All 85
+accessible Yaay saves across 21 boards now have native archive receipts**,
+covering 133 distinct media files. This includes all 14 Cooking videos and the
+November 29 persimmon mochi save by `doriss_dessert`, shown under
+**Yaay → Cooking → Inspiration**. Eight native saves were newly discovered.
 
-The public-route research led to a collector fallback; live acquisition results
-are recorded separately below. Public pages were read without sign-in; no verification code was requested, app installed, account changed, private board
-published, or support/Instagram message sent.
+The installed collector uses the existing LaunchAgent, immutable archive and
+vault publisher. It does not require a login for this shared scope. Full library
+coverage remains unresolved: 623 historical native saves are outside the visible
+profile, and new private/unfiled saves cannot be enumerated through this route.
+Their previously archived originals remain retained.
+
+Research also found an official sign-in surface at **yaay.link**, account export,
+the native app on Apple Silicon and a live authenticated library API. None has
+yet established private access to this existing account. No verification code
+was requested, native app installed, privacy setting changed, or support/Instagram
+message sent. The share link and media transport URLs are excluded from Git.
 
 ## Official routes and their limits
 
@@ -22,7 +26,7 @@ published, or support/Instagram message sent.
 | **Alternative web sign-in: yaay.link** | Its live anonymous homepage presents a phone-number/code sign-in form for people who message Yaay. It also directs Instagram users to request a sign-in link in their Yaay DM. This is a real login surface, unlike the retired travel-site login. [Live sign-in](https://yaay.link/) | Whether it opens this existing account's saved-video library; whether its authentication is shared with the saved-library API; whether an email-based app account is linked to the messaging identity. |
 | **Account data export** | The current privacy notice, updated November 16, explicitly offers access and a portable copy through `privacy@yaaytravel.com`, with account verification and a stated one-month response window (§11). It describes saves, videos/posts, boards/collections and notes as stored information (§1), retained while an account is active (§8). [Privacy notice](https://yaaytravel.com/c/privacy) | The export format, whether actual retained MP4/image bytes are included, preservation of carousel/section order, and any supported recurring export or API access. A policy-level export offer is not a promise to supply every third-party media file. |
 | **Native Yaay app on iPhone/iPad or Mac** | The official listing requires iOS/iPadOS 18+, or macOS 12+ on M1 or newer. It is an iPad app labeled not verified for macOS. The listing describes an original clip attached to each saved pin and optional public Collections/Profiles with QR sharing. [App Store](https://apps.apple.com/us/app/yaay-save-places-plan-trips/id6742421480) | Actual behavior on this Mac, persistent sign-in, a Save Video/Files control, batch export, and unattended operation. The examined description and release history do not document bulk media export or offline video downloads. Absence from those pages does not establish that the app lacks them. |
-| **Existing public/share links** | The supplied Cooking board exposes all 14 reported members, including the mochi recipe. Every video returned 32 MP4 bytes with HTTP 206. The linked public profile exposes 85 saves across 21 boards. | Private/unfiled coverage, full-file validity and acquisition require separate checks. No privacy setting was changed. |
+| **Existing public/share links** | The supplied Cooking board exposes all 14 reported members, including the mochi recipe. Every video returned 32 MP4 bytes with HTTP 206. The linked public profile exposes 85 saves across 21 boards. | Private/unfiled coverage remains unverified; full-file acquisition and checks for the visible scope passed below. No privacy setting was changed. |
 | **Original source links** | An export or authenticated saved-record response may provide enough original URLs to feed the working Instagram acquisition path. | This is an engineering inference, not a verified Yaay export feature. Original URLs cannot recover a Yaay-only saved copy when the original has changed, disappeared or differs from the retained copy. |
 | **Single-video screen recording** | Apple documents recording the iPhone screen to the Photos library, with possible app restrictions. [Apple instructions](https://support.apple.com/en-ie/guide/iphone/iph52f6e1987/27/ios/27) | Yaay-specific recording behavior has not been tested. This is a last-resort way to preserve one playable reference, not the original file, metadata, hierarchy or an automatic bulk archive. |
 
@@ -142,9 +146,9 @@ socket for two existing login tests; rerunning with loopback access passed all
 ## Practical next checks
 
 1. **Use the verified shared-board route in the automatic collector.** The
-   supplied link identifies the requested recipe. Public profile discovery
-   finds eight previously unknown saves; run normal scheduled acquisition and
-   compare native receipts, files and display entries before claiming recovery.
+   supplied link identified the requested recipe and eight previously unknown
+   saves. Scheduled acquisition, native receipts, file checks and display-model
+   checks for that scope now pass; preserve its partial-library status.
 2. **Test a normal authenticated route against one known saved video.** The native
    app is the clearest way to establish whether the mochi reference still exists
    and plays. The newly found web login is another candidate, but first confirm
@@ -196,7 +200,8 @@ them original-source downloads.
 This explains the apparent contradiction between archived posts and 683 pending
 Yaay versions: the queue requires separate proof for the retained native copy.
 It does not mean 683 whole posts have no stored media. New saves after the last
-complete Yaay inventory, such as the requested recipe, still require discovery.
+complete Yaay inventory require discovery. This recovery found eight, including
+the requested recipe; further private/unfiled additions remain unknown.
 The earlier [20-image-versus-two-image case](2026-11-04-reference-archive-audit.md#missing-yaay-saved-variant-despite-completion)
 demonstrates why re-fetching original links alone cannot certify Yaay copies.
 
@@ -205,7 +210,11 @@ demonstrates why re-fetching original links alone cannot certify Yaay copies.
 - No account export was requested or received.
 - No native app was installed or driven; Mac compatibility is store metadata.
 - Neither alternate web login nor custom email-code login was authenticated.
-- Public pages were not proof of bulk access or of private library disclosure.
+- The public profile proves only its visible scope, not private/unfiled coverage.
+- Native Obsidian UI playback was not retested; the installed bundled model, real
+  catalog, thumbnails and server video probe/first-frame decode were checked.
+- Fifteen source collections have tied ordering weights; their identities match,
+  but the API does not establish a unique visual order for those ties.
 - No statement here guarantees permanent login, offline-cache completeness,
   preserved original video quality, or a documented public developer API.
 
@@ -253,3 +262,79 @@ identical results for 20 recent assets: 0.1403 seconds before indexing and 0.000
 after. This was a read-only source test; it is not the final live timing. The
 indexes add no media, receipt, or inventory data migration. Their presence is
 compatible with a code rollback.
+
+
+## Final installed outcome
+
+- Collector and archive endpoint: `3608e735be4b2fbd7a768252aba640265360bbf6`.
+  Both installed file sets match the published revision on
+  `codex/reference-collector-recovery`. The Obsidian plugin remains
+  `a1a338c75d59c80889dd204717e0e35eeb6bbf66`; its bundled model matches the tested
+  source. An obsolete standalone model file is not loaded by that bundle.
+- The final **normal scheduled retry** acquired the remaining saved copy, cleared
+  the connection retry and published the vault. No one-off importer or manual
+  completion receipt was used. All 85 native saves and 86 memberships match the
+  server, with zero receipt, identity, collection or membership discrepancies.
+  All unambiguous collection orders match; the 15 tied orders remain qualified.
+- All **133 shared native media objects**, including all **63 new objects** since
+  the preceding Instagram audit, pass size, SHA-256, signature and immutable-mode
+  checks. SQLite quick-check passes; no receipt links are missing and no linked
+  objects lack receipts. These are focused new/shared checks; older unrelated
+  media retains the preceding audit evidence rather than a repeated full scan.
+- Mochi asset: `9fb163cdf34938a2b0e84aa206fb10612e1e967b20b9d00d37c51888b5f25a5b`,
+  20,872,145 bytes, H.264 720×1280, 96.150975-second container duration. FFprobe
+  and first-frame decoding pass without errors. Its Yaay processing status is
+  retained independently of its successful native receipt.
+- The actual installed display model passes all **86 shared membership checks**,
+  shows 14 Cooking posts, and finds every required thumbnail. All **1,258 current
+  Instagram posts** remain archived with 2,533 matching memberships and no
+  receipt discrepancies. Instagram was not unnecessarily rescanned.
+- Catalog delivery through the restricted endpoint fell from **51.08 to 1.30
+  seconds**. The final idle check spans **85.6 seconds**, retains the exact worker
+  state hash `37fd0b592cbffdc273f4acb0f2c230967cec5e774b1d25a2d940cb1aa33b21a6`,
+  and reports LaunchAgent run count 5, exit 0 and the 60-second interval.
+- Source status deliberately remains incomplete. Of the 623 historical native
+  records outside the public surface, 609 await native-version verification and
+  14 remain unavailable by current known metadata. This is not a claim that their
+  previously archived canonical media is missing. The current private/unfiled
+  inventory cannot be certified until the existing account's sign-in method is
+  established or an export is obtained. That question is pending with the user.
+- Final checks: **58 client Python, 33 archive/transcript Python and 23 Node tests**
+  pass, together with documentation and whitespace checks.
+
+## Cleanup, rollback and checkout coordination
+
+The interrupted upload left one unreferenced 7,340,032-byte `.incoming` file.
+It was verified regular, single-link, absent from the asset catalog and unused by
+any process before deletion. No immutable media was removed. Both temporary Git
+exports and duplicated research HTML/schema files were removed. No local full
+media downloads remain. The private audit records the pre-cleanup object and a
+separate verified cleanup result; no archived data was discarded to satisfy it.
+
+Operator-owned private evidence is retained in the reconciliation directory named
+above: public schema/probes, final source inventory, server ledger and file
+checks, source comparison, installed display check, worker snapshot, idle checks
+and cleanup proof. Keep it until full Yaay recovery is accepted. Current and
+preceding releases are retained for rollback: Mac `3608e735` (current), `59689445`,
+`9de35899` and the earlier installed release; endpoint `3608e735` (current),
+`59689445` and `9d7e9ccb`. Their installer-created configuration/LaunchAgent and
+forced-key backups remain protected outside Git. Code rollback keeps the newer
+catalog, native receipts, immutable objects and additive indexes; restoring the
+older catalog over these acquisitions would lose new evidence and is not the
+rollback procedure.
+
+Pulse, Homarr, Prometheus, Grafana, speech and Syncthing remain healthy; the native
+transcription timer is active. The pre-existing lack of application-level Pulse
+coverage for the native endpoint/Mac worker remains explicit. No Docker service,
+image, build cache, volume or mount was created or changed by this task.
+
+The canonical checkout was advanced from `950cb1a` to the initial recovery
+release `9de3589`. Concurrent Branchline work then moved it to
+`codex/branchline-migration-previews` at `3ea4598`, with active edits to
+`USER_DOC.md`, `docs/evidence/README.md` and an untracked migration evidence file.
+It was not reset, stashed or switched underneath that work. Consequently later
+recovery revisions are published remotely and installed, but consolidation into
+`/Users/rafael/Repos/dothomelab` remains blocked by that active checkout. The
+current `/Users/rafael/.codex/worktrees/4ee3/dothomelab` is retained for pending
+Yaay account recovery and consolidation. No unrelated worktree was removed and
+no branch was promoted to `main`.

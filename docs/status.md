@@ -1,12 +1,16 @@
 # Project status
 
-Researched **2026-11-30**: [Yaay retrieval alternatives](evidence/2026-11-30-yaay-retrieval-research.md)
-verifies that the supplied Cooking share link exposes the requested persimmon
-mochi video. All 14 Cooking videos return MP4 headers; the linked public profile
-exposes 85 saves on 21 boards, including eight new to the archive inventory.
-A collector fallback keeps that scope explicitly partial and preserves older
-records. Scheduled full-file acquisition is the next acceptance check; private
-and unfiled library access remains unverified.
+Installed **2026-11-30**: [Yaay shared retrieval and research](evidence/2026-11-30-yaay-retrieval-research.md)
+archives all 85 visible saves across 21 boards through the normal scheduled flow,
+including the requested persimmon mochi video and all 14 Cooking videos. All 133
+native media objects, 86 memberships, receipts and display-model checks pass;
+all 1,258 Instagram saves remain archived. A processing-status fix restores
+readable videos Yaay labels unsupported, connection retries are bounded, and
+catalog delivery improves from 51.08 to 1.30 seconds. There are no acquisition
+retries or temporary media left. The 623 historical saves outside this public
+scope still need current native verification; private/unfiled completeness and
+native Obsidian UI playback are not claimed. Canonical checkout consolidation
+awaits concurrent active Branchline work; installed releases are published.
 
 Verified **2026-11-30**: [Reference collector recovery](evidence/2026-11-29-reference-collector-recovery.md)
 archives all 1,258 current Instagram saves through the normal scheduled flow,
