@@ -38,10 +38,16 @@ def prepare(environ=os.environ):
         raise ValueError('This Core branch needs a matching reviewed migration dependency bundle')
     skills = directory / 'skills-source'
     skills.mkdir(parents=True, exist_ok=True)
+    skills.chmod(0o755)
     for name in manifest['skillsSource']:
         destination = skills / name
-        destination.parent.mkdir(parents=True, exist_ok=True)
+        parent = skills
+        for part in Path(name).parts[:-1]:
+            parent = parent / part
+            parent.mkdir(exist_ok=True)
+            parent.chmod(0o755)
         shutil.copyfile(artifacts / 'skills-source' / name, destination)
+        destination.chmod(0o644)
     selected = copy.deepcopy(manifest)
     selected['coreSha'] = environ['BRANCHLINE_SHA']
     # The selected Git snapshot owns its source list, including newly added files.

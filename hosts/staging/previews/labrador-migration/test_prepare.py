@@ -1,6 +1,7 @@
 import hashlib
 import importlib.util
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -59,6 +60,35 @@ class MigrationRecipeTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'matching reviewed'):
                     prepare.prepare(env)
                 build.assert_not_called()
+
+    def test_readonly_fixture_source_is_readable_by_mysql_under_private_umask(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            artifacts, _, preview, manifest, env = self.fixture(Path(tmp))
+            name = 'end_to_end/src/test/resources/mysql/0_before_start/init.sql'
+            fixture = artifacts / 'skills-source' / name
+            fixture.parent.mkdir(parents=True)
+            fixture.write_text('CREATE DATABASE fixture;')
+            manifest['skillsSource'][name] = prepare.labrador.digest(fixture)
+            (artifacts / 'manifest.json').write_text(json.dumps(manifest))
+            (preview / 'mysql').mkdir(mode=0o700)
+            private_env = preview / 'runtime.env'
+            private_env.write_text('scoped runtime configuration')
+            private_env.chmod(0o600)
+            def build(*_args, **_kwargs):
+                (preview / 'build-provenance.json').write_text('{}')
+                (preview / 'compose.override.yaml').write_text('services: {}\n')
+            previous_umask = os.umask(0o077)
+            try:
+                with patch.object(prepare.labrador, 'prepare', side_effect=build):
+                    prepare.prepare(env)
+            finally:
+                os.umask(previous_umask)
+            source = preview / 'skills-source'
+            self.assertEqual(source.stat().st_mode & 0o777, 0o755)
+            for copied in source.rglob('*'):
+                self.assertEqual(copied.stat().st_mode & 0o777, 0o755 if copied.is_dir() else 0o644)
+            self.assertEqual((preview / 'mysql').stat().st_mode & 0o777, 0o700)
+            self.assertEqual(private_env.stat().st_mode & 0o777, 0o600)
 
     def test_pinned_source_tampering_and_path_escape_are_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
