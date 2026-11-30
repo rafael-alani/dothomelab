@@ -1,5 +1,15 @@
 # Project status
 
+Verified **2026-11-30**: [Branchline migration review and preview](evidence/2026-11-30-branchline-migration-review.md)
+opens Librador, Labracore, Labradoor and the combined Skill Circuits integration
+in separate repository workspaces. The running Boot 4 UI consumes the migrated
+libraries; admin/teacher login, programme navigation, module creation/editing,
+icons and reload persistence pass. An application restart preserves all 99
+table counts and 745 rows, with fresh browser acceptance afterward. The four
+application suites pass 1,199 tests. Existing sixteen ready previews and nine
+built previews are retained. Production data migrations and external TU Delft
+integrations remain untested; application commits remain local for publication.
+
 Researched **2026-11-30**: [Yaay retrieval alternatives](evidence/2026-11-30-yaay-retrieval-research.md)
 verifies that the supplied Cooking share link exposes the requested persimmon
 mochi video. All 14 Cooking videos return MP4 headers; the linked public profile

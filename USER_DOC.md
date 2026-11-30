@@ -476,9 +476,28 @@ force them. Enrollment/rollback: [staging runbook](hosts/staging/README.md).
 ## Preview and edit a branch graph
 
 Open [Branchline](https://branchline.staging.rafael.media) on LAN/Tailscale and
-sign in with its scoped token. Choose the two branches to review. The graph
+sign in with its scoped token. Use the repository picker beside the Branchline
+name, then choose the two branches to review. Each repository keeps its own
+graph, edits, plans and selections. The graph
 reads Branchline's imported Git workspace; it does not fetch external remotes
 automatically. Refresh after an SSH submission or another writer's change.
+
+The [Librador](https://branchline.staging.rafael.media/?repository=local-librador&from=baseline&to=migration),
+[Labracore](https://branchline.staging.rafael.media/?repository=local-labracore&from=baseline&to=migration)
+and [Labradoor](https://branchline.staging.rafael.media/?repository=local-labradoor&from=migration&to=boot4)
+review links open their imported before/after comparisons. These include local
+branches without publishing them to GitLab or GitHub. Libraries have no standalone
+UI; use the Labracore migration node’s **Previews** panel for the combined Boot 4
+[Skill Circuits preview](https://bl-12900.staging.rafael.media). It consumes the
+migrated Librador and Labradoor libraries; its
+[integration diff](https://branchline.staging.rafael.media/?repository=local-skills-boot4&from=baseline&to=integration)
+is available separately. The private test login is `admin1` / `admin1`;
+`cseteacher1` / `cseteacher1` exercises the teacher role. This migration runner
+allows one running preview, independently of the existing Skill Circuits previews.
+Preview runners and automatic implementation workers are enrolled per repository;
+importing source alone does not enable either. See the
+[dated migration evidence](docs/evidence/2026-11-30-branchline-migration-review.md)
+for the exact revisions and current runtime checks.
 
 - Click a node for its diff/editor. Drag empty canvas to select several nodes;
   Shift adds, and Command/Ctrl toggles selection. Hold Space or use the middle
