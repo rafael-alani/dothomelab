@@ -106,6 +106,24 @@ class ScheduleTests(unittest.TestCase):
         self.assertIn('instagram:unavailable', self.state()['retry'])
         self.download.assert_not_called()
 
+    def test_interrupted_upload_retries_after_a_minute_and_old_delay_is_migrated_once(self):
+        self.pending = [{'source_key': 'instagram:one', 'url': 'https://example.invalid/one'}]
+        self.state(daily_mode=True, next_fetch_after=1,
+            retry={'instagram:one': {'after': 107200, 'attempts': 1, 'error': 'BrokenPipeError'}})
+        run(self.support, 12)
+        self.assertEqual(self.state()['retry']['instagram:one']['after'], 100060)
+        self.assertEqual(self.state()['next_fetch_after'], 100060)
+        self.clock.return_value = 100060
+        self.transport.put.side_effect = BrokenPipeError()
+        run(self.support, 12)
+        self.assertEqual(self.state()['retry']['instagram:one']['after'], 100180)
+        self.clock.return_value = 100180
+        self.transport.put.side_effect = None
+        self.transport.put.return_value = {'id': 'a' * 64}
+        run(self.support, 12)
+        self.assertEqual(self.state()['retry'], {})
+        self.assertEqual(self.pending, [])
+
     def test_finish_attempts_each_pending_once_and_records_safe_failure_details(self):
         from downloader import DownloadError
         self.pending = [{'source_key': 'instagram:' + key, 'url': 'https://example.invalid/' + key}

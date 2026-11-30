@@ -65,7 +65,8 @@ def main():
     if a.yaay_share_url or existing.get('yaay_share_url'):
         settings['yaay_share_url'] = a.yaay_share_url or existing['yaay_share_url']
     config.write_text(json.dumps(settings))
-    if settings.get('yaay_share_url') != existing.get('yaay_share_url'):
+    previous_release = (support / 'DEPLOYED_COMMIT').read_text().strip() if (support / 'DEPLOYED_COMMIT').exists() else None
+    if settings.get('yaay_share_url') and (settings.get('yaay_share_url') != existing.get('yaay_share_url') or previous_release != revision):
         (support / 'yaay-share-updated').touch()
     plist = Path.home() / 'Library/LaunchAgents/media.rafael.reference-collector.plist'
     plist.parent.mkdir(parents=True, exist_ok=True)

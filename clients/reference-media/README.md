@@ -131,7 +131,9 @@ Backlogs drain automatically in batches of up to 48 acquisitions, with the next
 batch due after one minute. Instagram pagination resumes from its checkpoint;
 completed Instagram inventories are reused while media drains. Yaay refreshes
 its short-lived media URLs for each batch. Individual acquisition failures keep
-bounded retry backoff; two failures pause acquisition for an hour.
+bounded retry backoff; connection interruptions start at one minute and cap at
+15 minutes. Two failures pause acquisition for an hour. Installing a new release
+with a configured share link requests a fresh scheduled Yaay check.
 
 Failed source scans retry after one hour and do not advance **Last complete
 retrieval**. Archive and the reference browser show that discovery is incomplete;

@@ -25,6 +25,9 @@ bytes. `put`, `inventory`, `link`, `complete_post`, `pending`, `catalog`, `statu
 are the only operations. The catalog keeps separate source, collection,
 membership-instance, carousel-position and immutable asset identities. This
 preserves multiple memberships and repeated entries while deduplicating media.
+Catalog joins use lookup indexes for asset IDs, canonical source keys and source
+membership IDs, with explicit ordering. Those additive indexes may remain during
+a code rollback.
 The additive `saved_versions` ledger binds each Yaay native saved ID and ordered
 manifest to exact asset IDs. It verifies count, ordinals and media kinds before
 completion and retains preceding versions and original receipts. Yaay's processing

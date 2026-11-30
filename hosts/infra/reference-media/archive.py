@@ -58,6 +58,9 @@ class Archive:
             saved_id TEXT, version TEXT, source_key TEXT NOT NULL,
             asset_ids TEXT NOT NULL, completed REAL NOT NULL,
             PRIMARY KEY(saved_id,version));
+          CREATE INDEX IF NOT EXISTS post_assets_asset ON post_assets(asset_id);
+          CREATE INDEX IF NOT EXISTS source_items_key ON source_items(source_key);
+          CREATE INDEX IF NOT EXISTS membership_entries_item ON membership_entries(source,item_id);
         ''')
         transcripts.initialize(self.db)
 
@@ -294,10 +297,12 @@ class Archive:
         for asset in self.db.execute('SELECT * FROM assets ORDER BY created'):
             item = dict(asset)
             origins = [dict(row) for row in self.db.execute('''SELECT DISTINCT s.source,s.id,s.source_key,s.url,s.metadata,p.ordinal
-                FROM source_items s JOIN post_assets p ON s.source_key=p.source_key WHERE p.asset_id=?''', (item['id'],))]
+                FROM source_items s JOIN post_assets p ON s.source_key=p.source_key WHERE p.asset_id=?
+                ORDER BY s.source,s.id,p.ordinal''', (item['id'],))]
             memberships = [dict(row) for row in self.db.execute('''SELECT DISTINCT m.* FROM membership_entries m
                 JOIN source_items s ON s.source=m.source AND s.id=m.item_id
-                JOIN post_assets p ON p.source_key=s.source_key WHERE p.asset_id=?''', (item['id'],))]
+                JOIN post_assets p ON p.source_key=s.source_key WHERE p.asset_id=?
+                ORDER BY m.source,m.identity''', (item['id'],))]
             for origin in origins:
                 origin['metadata'] = json.loads(origin['metadata'])
             if item['id'] in version_origins:

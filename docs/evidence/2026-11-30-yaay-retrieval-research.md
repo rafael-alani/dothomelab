@@ -228,3 +228,28 @@ manual completion or relabeling of Yaay's source state is involved.
 Verification for this follow-up: 57 client Python checks and 33 archive/transcript
 Python checks pass. The prior 23 Node checks cover the unchanged display model.
 Collector/endpoint revisions and final scheduled acquisition results follow below.
+
+
+## Scheduled retry and catalog follow-up
+
+The first scheduled batch completed 48 acquisitions without failure. Subsequent
+scheduled work reached 84 of 85 shared native receipts, including the mochi
+video. One later upload was interrupted by `BrokenPipeError`; a remaining local
+temporary member and prior archive receipts were retained. A subsequent source
+status/pending read worked. The interruption's external cause is not established.
+
+The existing generic acquisition delay postponed that connection failure for two
+hours. Connection interruptions now use a 60-second initial retry, increasing to
+a 15-minute cap; existing stored connection failures are converted once to that
+schedule. Source/download-validation failures retain their prior policy. A new
+collector release with a configured share link requests an immediate scheduled
+source check without forcing a new Instagram inventory.
+
+The real catalog read took 50.25 seconds on the host and 51.08 seconds through
+the restricted SSH endpoint. Query plans scanned source/membership tables for
+each of 3,428 assets. Three lookup indexes and explicit stable result ordering
+address that repeated work. An in-memory copy of 9,378 relevant real rows produced
+identical results for 20 recent assets: 0.1403 seconds before indexing and 0.0006
+after. This was a read-only source test; it is not the final live timing. The
+indexes add no media, receipt, or inventory data migration. Their presence is
+compatible with a code rollback.

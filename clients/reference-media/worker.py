@@ -122,6 +122,12 @@ def run(support, batch, collection=None, finish=False):
     reconnect = renewed.exists()
     shared_marker = support / 'yaay-share-updated'
     shared_changed = shared_marker.exists()
+    for retry in state.get('retry', {}).values():
+        if retry.get('error') in {'BrokenPipeError', 'ConnectionResetError', 'ConnectionAbortedError'} and retry.get('reason') != 'connection_interrupted':
+            attempts = retry['attempts']
+            old_delay = min(7 * 86400, 3600 * 2 ** min(attempts, 8))
+            retry['after'] -= old_delay - min(900, 60 * 2 ** min(attempts - 1, 4))
+            retry['reason'] = 'connection_interrupted'
     due = state.get('next_fetch_after', 0)
     if state.get('issues'):
         due = min(due, state.get('last_attempt', 0) + 3600)
@@ -253,6 +259,9 @@ def run(support, batch, collection=None, finish=False):
                     failures += 1
                     attempts = state['retry'].get(retry_key, {}).get('attempts', 0) + 1
                     state['retry'][retry_key] = {'source_key': key, 'attempts': attempts, 'after': time.time() + min(7 * 86400, 3600 * 2 ** min(attempts, 8)), 'error': type(error).__name__}
+                    if isinstance(error, ConnectionError):
+                        state['retry'][retry_key].update(reason='connection_interrupted',
+                            after=time.time() + min(900, 60 * 2 ** min(attempts - 1, 4)))
                     if isinstance(error, DownloadError):
                         state['retry'][retry_key].update(reason=error.reason, details=error.details)
                     # An explicit finish attempts each original once, but stops
