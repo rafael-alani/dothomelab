@@ -28,7 +28,8 @@ This is separate from the full homelab bootstrap and HAOS VMA restore contract.
 
 Cloud-init installs Git, Python, tmux, Java 21, Chromium, the QEMU guest agent,
 Node `24.22.3`, bubblewrap and Codex CLI `0.171.0` through
-`/usr/local/bin/codex`. It also installs the pinned browser integration below.
+`/usr/local/bin/codex`. It also installs the pinned browser integration and
+the persistent desktop below (TigerVNC, Openbox, noVNC, Firefox ESR and helpers).
 The cloud image, package/npm registries
 and Node distribution are external rebuild inputs. Review cloud-init completion
 before using the machine. Confirm the VM's SSH host fingerprint through the
@@ -65,6 +66,8 @@ Inspect `findmnt`, `stat`, `namei` and consumers before permission changes.
 | `/workspace/config` | Private client configuration and scoped token file |
 | `/workspace/tools/playwright-mcp` | Lockfile-addressed browser tool releases |
 | `/workspace/browser-artifacts` | Private screenshot/output directory per browser session |
+| `/workspace/browser-profiles` | Persistent Chromium and Firefox profiles, including private login state |
+| `/workspace/tools/workstation/releases/<commit>` | Retained desktop installer releases |
 
 Keep work in these paths. The guest home, installed packages and root disk are
 replaceable; sessions/processes are not durable recovery state. Codex account
@@ -136,7 +139,7 @@ for logs, stop and capacity commands.
 The VM uses [Playwright MCP](https://github.com/microsoft/playwright-mcp) `0.0.86`
 over stdio with its installed Chromium. Codex can navigate, click, type, inspect
 console/network failures and take screenshots. Chromium runs headlessly with its
-sandbox enabled; there is no browser HTTP listener or desktop display to manage.
+sandbox enabled; this isolated browser requires no HTTP listener or desktop display.
 Each session has an isolated profile and a private output directory, so parallel
 agents do not share login cookies or lock the same browser profile.
 
@@ -194,6 +197,116 @@ To disable browser integration, run `codex mcp remove playwright` and remove
 only its pointer line from global `~/.codex/AGENTS.md`. Keep artifacts, account
 state and retained tool releases. Restoring a whole old configuration would
 also discard later user settings, so compare before doing so.
+
+## Independent agents and a visible desktop
+
+In Codex desktop, enable the SSH host `codex-dev` and add a **remote project**
+such as `/workspace/repos/skill-circuits` or `/workspace/repos/linkedin-connect`.
+Start work inside that remote project. A local chat that happens to run SSH
+commands still depends on its local agent. The remote project uses the VM's
+managed Codex backend, account, filesystem and registered MCP tools.
+
+The backend runs independently of its SSH transport. Closing the app, viewer or
+SSH connection does not send Stop to a running remote turn. It can still pause
+for a required approval or sign-in; reconnect to answer. The VM, homelab network
+and internet must remain available. **Stop** explicitly interrupts work.
+For a CLI-only interactive task, use `ssh -t codex-dev 'tmux new -As work'`,
+start Codex in the project, and detach with Ctrl-B then D. A plain foreground
+SSH shell is not itself a persistence guarantee.
+
+The screenshot's **Control other devices** permission concerns account-based
+remote access; it does not provision this workstation or move a laptop browser
+onto it. This deployment uses the SSH remote-host connection. Native account
+relay registration remains disabled. OpenAI describes the distinction in its
+[remote workflow guide](https://developers.openai.com/blog/mastering-codex-remote-for-engineering).
+Laptop-only plugins, native Mac apps and local browser sessions do not become
+VM tools automatically. The independent acceptance covers VM-native Codex,
+Playwright MCP, Firefox and the desktop helper; it does not establish parity
+with every desktop-app connector or the proprietary Browser Use integration.
+
+Open the VM desktop from the operator checkout:
+
+```bash
+bash clients/codex-dev/open-desktop.sh
+# Close only the viewing tunnel; VM agents and browsers keep running:
+bash clients/codex-dev/open-desktop.sh --disconnect
+```
+
+The private Homarr **Admin** board has **Codex desktop · SSH tunnel** pointing
+to the same local viewer. Start the script on that computer first; the tile
+cannot create SSH tunnels and is intentionally not pinged by Homarr.
+The VM now has a graphical desktop on virtual display `:1`; it needs no monitor
+or active viewer. Firefox and Chromium profiles live on canonical appdata.
+Sign in inside the VM browser once; laptop cookies are not copied.
+
+| Agent tool | Browser ownership |
+|---|---|
+| `playwright` MCP | Isolated headless Chromium per session; suitable for parallel tests |
+| `desktop_browser` MCP | The persistent visible Chromium; one controlling agent at a time |
+| `/workspace/bin/desktop` | Screenshot, click, key and text entry for visible Firefox/extension UI |
+
+The global agent instructions link `/workspace/config/desktop.md`. Firefox's
+optional `/workspace/config/desktop/firefox-extension-project` selects one owned
+project below `/workspace/repos`, with `extension/manifest.json` and installed
+`web-ext`. The service loads its development add-on on each start using the same
+profile. Source updates require a coordinated Firefox service restart. The
+installed LinkedIn Connect copy is `/workspace/repos/linkedin-connect`; its
+lockfile and source came from the operator's project. Other extensions and their
+native bridges, vaults or credentials need their own explicit migration.
+
+User services `codex-desktop`, `codex-window-manager`, `codex-desktop-viewer`,
+`codex-chromium`, `codex-firefox` and `codex-backend` are enabled under UID1000,
+with login linger. The existing Branchline worker is separate. The backend unit
+starts the managed daemon; its oneshot status alone is not daemon health.
+Check actual runtime with:
+
+```bash
+ssh codex-dev 'codex app-server daemon version'
+ssh codex-dev 'systemctl --user is-active codex-desktop codex-window-manager codex-desktop-viewer codex-chromium codex-firefox branchline-worker'
+ssh codex-dev 'loginctl show-user codex -p Linger; ss -ltn'
+```
+
+Only SSH is exposed for this workflow. noVNC listens on `127.0.0.1:6080`,
+Chromium CDP on `127.0.0.1:9222`, and VNC on a mode-0600 Unix socket, with no
+VNC TCP port. The viewer rejects WebSocket origins other than its localhost
+URL. Access to the SSH account grants control of the shared browser profiles.
+Pulse reports VM116's state/resources; it does **not** monitor these native user
+services individually. Use the checks above to diagnose those processes.
+
+For an existing VM, install the packages listed by `provision.py` through the
+PVE guest agent, then copy `workstation/` from the accepted Git commit to
+`/workspace/tools/workstation/releases/<commit>` and run its `install.py` as
+`codex`. Install the isolated browser integration first. The installer preserves
+other MCP entries, account state and profiles, retaining private config backups.
+Rerunning enables services but does not restart healthy running browsers. Record
+the installed source commit in `/workspace/config/workstation-commit`.
+The managed daemon is downloaded by Codex's official bootstrap and has its own
+auto-updater; on 2026-12-03 it selected `0.173.0`, while the shell CLI remains
+pinned at `0.171.0`. This is an external, moving rebuild input.
+
+The operator can repeat the paid, bounded disconnect acceptance with Node22+
+and the SSH alias configured:
+
+```bash
+node hosts/codex-dev/workstation/verify-disconnect.mjs start /absolute/new-receipt.json
+node hosts/codex-dev/workstation/verify-disconnect.mjs read /absolute/new-receipt.json
+```
+
+It starts one verification turn, cuts its own SSH transport during the first
+command, and leaves a private receipt. Reconnect with `read` until completed;
+inspect the receipt's remote directory and timestamps. It opens one browser tab
+and keeps screenshots as evidence. This does not power off the laptop or reboot
+the VM. The [acceptance record](../../docs/evidence/2026-12-03-codex-workstation.md)
+states the checks actually performed.
+
+Rollback retains both profiles, account state, source projects and artifacts.
+After coordinating with active agents, stop/disable only the affected new user
+services or reinstall a retained workstation release; selectively restore its
+private config backups rather than replacing the whole Codex configuration.
+Browser restart closes active windows. Backend restart interrupts active turns.
+Do not delete the workspace or downgrade a browser over its current profile.
+The dashboard change retains a mode-0600 SQLite backup through the standard
+Homarr apply helper; whole-database restore would undo later dashboard edits.
 
 ## Recovery limits
 

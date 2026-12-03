@@ -16,7 +16,7 @@ resources, and [status](status.md) records running state and drift.
 | CT114 Staging — `.114` | Isolated Git-branch builds and application data generations |
 | CT115 Production — `.115` | Manual `origin/main` releases; SSD appdata; dormant until explicit activation |
 | VM104 HAOS — `.125` | Home Assistant with Supervisor, native backups, and VMA recovery |
-| VM116 Codex dev — `.116` | Separate SSH development workspace; explicit provisioner, no preview Docker access |
+| VM116 Codex dev — `.116` | Independent Codex backend and persistent browser desktop over SSH; explicit provisioner, no preview Docker access |
 | VM101 | Unmanaged by this repository |
 
 LXCs are unprivileged. Docker runs in CT102/110/112/114/115; PBS and the listed Infra
@@ -131,6 +131,14 @@ task in dependency order, and publishes result branches. Draft plans and saved
 selections are canonical workspace records; agent sessions and checkout artifacts
 live under the VM's durable `/workspace`. MCP connects either a local client or
 a network-reachable HTTP client to the same planning and context API.
+
+VM116 also owns a persistent graphical display, Firefox/Chromium profiles and
+the managed Codex daemon. Viewer and browser-debugging listeners remain on
+loopback; the viewing client tunnels through authenticated SSH. Disconnecting
+the client leaves remote processes running. Isolated Playwright sessions support
+parallel tests; the signed-in desktop is shared by the development account.
+Profiles and account state stay inside the VM's narrow appdata mapping, never
+in Git. Mac-only plugins and local application bridges are separate integrations.
 
 The [blog publisher](../hosts/infra/blog-publisher/README.md) reads the synced vault
 with native Node on CT110. It writes selected article/media

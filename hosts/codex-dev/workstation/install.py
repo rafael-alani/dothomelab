@@ -59,14 +59,16 @@ def install(source):
     launcher = WORKSPACE / 'bin/codex-desktop-browser'
     if existing and existing['transport'].get('command') != str(launcher):
         raise RuntimeError('Preserve the unrelated desktop_browser MCP entry')
-    releases = sorted((WORKSPACE / 'tools/playwright-mcp').glob('*/node_modules/@playwright/mcp/cli.js'))
-    if len(releases) != 1:
-        raise RuntimeError('Select the accepted Playwright release before installing the desktop')
+    import re
+    accepted = re.search(r'/workspace/tools/playwright-mcp/[0-9a-f]{16}/node_modules/@playwright/mcp/cli\.js',
+                         (WORKSPACE / 'bin/codex-browser').read_text())
+    if not accepted or not Path(accepted[0]).is_file():
+        raise RuntimeError('Install the accepted isolated Playwright integration first')
     write(launcher, f'''#!/usr/bin/env bash
 set -Eeuo pipefail
 umask 077
 artifacts=$(mktemp -d /workspace/browser-artifacts/desktop-XXXXXXXX)
-exec /usr/local/bin/node {releases[0]} --cdp-endpoint http://127.0.0.1:9222 --caps vision --output-dir "$artifacts"
+exec /usr/local/bin/node {accepted[0]} --cdp-endpoint http://127.0.0.1:9222 --caps vision --output-dir "$artifacts"
 ''', 0o700)
     if not existing:
         config = Path.home() / '.codex/config.toml'

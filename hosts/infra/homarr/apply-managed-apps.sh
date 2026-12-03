@@ -11,8 +11,8 @@ readonly database="$homarr_root/db/db.sqlite"
 readonly backup="$homarr_root/db.sqlite.pre-managed-$(date -u +%Y%m%dT%H%M%S).$$"
 readonly lock="/run/lock/dothomelab-homarr-apps.lock"
 readonly mode="${1:-all}"
-[[ "$#" -le 1 && ( "$mode" == "all" || "$mode" == "--production-only" ) ]] || {
-  echo "Usage: $0 [--production-only]" >&2
+[[ "$#" -le 1 && ( "$mode" == "all" || "$mode" == "--production-only" || "$mode" == "--codex-only" ) ]] || {
+  echo "Usage: $0 [--production-only|--codex-only]" >&2
   exit 2
 }
 
@@ -58,7 +58,12 @@ if [[ "$mode" == "all" ]]; then
     sqlite3 -bail -cmd '.timeout 30000' "$database" <"$script_dir/disable-paperless-gpt.sql"
   fi
 fi
-sqlite3 -bail -cmd '.timeout 30000' "$database" <"$script_dir/reconcile-production.sql"
+if [[ "$mode" != "--codex-only" ]]; then
+  sqlite3 -bail -cmd '.timeout 30000' "$database" <"$script_dir/reconcile-production.sql"
+fi
+if [[ "$mode" != "--production-only" ]]; then
+  sqlite3 -bail -cmd '.timeout 30000' "$database" <"$script_dir/reconcile-codex.sql"
+fi
 
 integrity="$(sqlite3 -readonly "$database" 'PRAGMA integrity_check;')"
 [[ "$integrity" == "ok" ]] || {
@@ -90,6 +95,21 @@ done
   exit 1
 }
 
+if [[ "$mode" != "--production-only" ]]; then
+  codex="$(sqlite3 -readonly "$database" "
+    SELECT count(*) FROM item_layout il JOIN item i ON i.id=il.item_id
+    JOIN board b ON b.id=i.board_id JOIN app a ON a.id=json_extract(i.options,'$.json.appId')
+    WHERE i.id='dhlcodexdesktopitem001' AND b.name='Admin' AND b.is_public=0
+      AND a.href='http://127.0.0.1:6080/vnc.html?autoconnect=1&resize=remote'
+      AND json_extract(i.options,'$.json.pingEnabled')=0;
+  ")"
+  expected="$(sqlite3 -readonly "$database" "SELECT count(*) FROM layout JOIN board ON board.id=layout.board_id WHERE board.name='Admin' AND board.is_public=0;")"
+  [[ "$codex" -gt 0 && "$codex" == "$expected" ]] || { echo 'Codex desktop tile verification failed' >&2; exit 1; }
+fi
+if [[ "$mode" == "--codex-only" ]]; then
+  echo "Private Codex desktop tile verified; SQLite rollback retained at $backup"
+  exit 0
+fi
 production="$(sqlite3 -readonly "$database" "
   SELECT count(*) FROM item_layout il
   JOIN item i ON i.id=il.item_id JOIN board b ON b.id=i.board_id

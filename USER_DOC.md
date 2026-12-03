@@ -558,11 +558,28 @@ Resolve/undo a partial propagation before submitting new SSH work.
 Agents on `codex-dev` can test ready previews using their Chromium browser tools:
 real clicks and forms, screenshots, console and network inspection. Ask the agent
 to test the branch's changed flow; it finds the URL through `branchline status`.
-Each browser session is isolated. See [browser setup and artifacts](hosts/codex-dev/README.md#browser-testing-from-codex).
+These preview browser sessions are isolated. See [browser setup and artifacts](hosts/codex-dev/README.md#browser-testing-from-codex).
 
 The operator owns [preview recipes, larger-host limits and recovery](hosts/staging/branchline/README.md).
 Only trusted development code belongs here; preview fixtures contain no production
 data. Codex account sign-in is a separate user step when rebuilding the VM.
+
+### Leave an agent working while the laptop is closed
+
+Select the **remote** `codex-dev` project in Codex and start the task there.
+Its agent and tools run on the homelab. You can close the connection and return
+to that remote chat later; Stop cancels work, while disconnecting does not.
+Approvals and website sign-in can still require your attention.
+
+For signed-in websites or extension tests, ask for the VM's persistent browser.
+It has a visible Firefox/Chromium desktop. Run
+`bash clients/codex-dev/open-desktop.sh` from your homelab checkout to watch or
+sign in, then close the viewer whenever you want. The Homarr Admin tile
+**Codex desktop · SSH tunnel** also opens it while that tunnel is running.
+The visible desktop is shared, so only one agent should control it at a time;
+parallel preview tests use isolated browsers. See the
+[connection and desktop runbook](hosts/codex-dev/README.md#independent-agents-and-a-visible-desktop)
+for CLI sessions, reconnecting, installed extensions and capability limits.
 
 ## Troubleshooting
 
