@@ -120,6 +120,14 @@ Apply these checks when adding, moving, renaming, or retiring a service:
    and any exceptions. Retire only the affected managed entries when a service
    is removed; keep unrelated tiles, telemetry history, and rollback material.
 
+VM116's SSH-only desktop uses the managed Homarr **Admin** tile from
+`reconcile-codex.sql`. For that tile alone, run the reviewed
+`hosts/infra/homarr/apply-managed-apps.sh --codex-only` inside CT110 after quiet
+Compose validation. The helper retains a SQLite backup and checks every Admin
+layout; it leaves other boards unchanged. Its localhost destination requires the
+operator's SSH tunnel, so server-side ping is disabled. See the
+[VM desktop runbook](../hosts/codex-dev/README.md#independent-agents-and-a-visible-desktop).
+
 ## Runtime cleanup
 
 At test, migration and release completion, inventory all affected guests, including

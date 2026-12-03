@@ -11,6 +11,8 @@ operational authorization. Use [operations](../operations.md) for a current task
 
 ## Focused follow-ups
 
+- [Independent Codex workstation — 2026-12-03](2026-12-03-codex-workstation.md)
+
 - [Branchline migration review readiness — 2026-11-30](2026-11-30-branchline-migration-review.md)
 
 - [Yaay retrieval alternatives — 2026-11-30](2026-11-30-yaay-retrieval-research.md)
