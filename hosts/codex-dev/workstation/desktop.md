@@ -18,6 +18,12 @@ output and Git. A request to test an extension does not authorize sending Linked
 invitations, messages, posts, or other account changes. Test opening and cancelling
 dialogs unless the user specifically authorizes an external action.
 
+The Firefox service can load one development add-on at each startup through
+Mozilla's `web-ext`, retaining the same browser profile. Its selected project
+is in `/workspace/config/desktop/firefox-extension-project`. Source lives in that
+project's `extension` directory. Coordinate a Firefox service restart to load
+updated source; this closes its current windows. Keep the existing profile.
+
 The two persistent profiles are private appdata under `/workspace/browser-profiles`.
 Keep them intact when updating code or closing a test. Service restarts interrupt
 open browser actions; coordinate with the user and active agents first. Closing

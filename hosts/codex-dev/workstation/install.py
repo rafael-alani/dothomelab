@@ -47,6 +47,7 @@ def install(source):
         subprocess.run(['xauth', '-f', str(authority), 'source', '-'],
                        input=f'add :1 . {secrets.token_hex(16)}\n', text=True, check=True)
     write(WORKSPACE / 'bin/desktop', (source / 'desktop.py').read_text(), 0o700)
+    write(WORKSPACE / 'bin/desktop-firefox', (source / 'firefox.py').read_text(), 0o700)
     write(WORKSPACE / 'config/desktop.md', (source / 'desktop.md').read_text())
     units = Path.home() / '.config/systemd/user'
     for unit in source.glob('*.service'):

@@ -107,7 +107,7 @@ systemctl enable --now qemu-guest-agent
             'content': (Path(__file__).resolve().parent / 'browser' / name).read_text(),
         })
     for source in sorted((Path(__file__).resolve().parent / 'workstation').iterdir()):
-        if source.suffix not in ('.service', '.md') and source.name not in ('install.py', 'desktop.py'):
+        if source.suffix not in ('.service', '.md') and source.name not in ('install.py', 'desktop.py', 'firefox.py'):
             continue
         cloud['write_files'].append({
             'path': f'/usr/local/share/codex-dev/workstation/{source.name}',
