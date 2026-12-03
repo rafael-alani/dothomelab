@@ -1,0 +1,13 @@
+[Unit]
+Description=Start the managed Codex backend at login-manager startup
+After=network-online.target
+ConditionPathIsMountPoint=/workspace
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/bin/codex app-server daemon start
+UMask=0077
+
+[Install]
+WantedBy=default.target

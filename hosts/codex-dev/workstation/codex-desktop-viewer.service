@@ -1,0 +1,14 @@
+[Unit]
+Description=Codex desktop viewer over SSH
+Requires=codex-desktop.service
+After=codex-desktop.service
+PartOf=codex-desktop.service
+
+[Service]
+ExecStart=/usr/bin/websockify --web /usr/share/novnc --auth-plugin ExpectOrigin --auth-source http://127.0.0.1:6080 --unix-target %t/codex-desktop.vnc 127.0.0.1:6080
+Restart=on-failure
+RestartSec=3
+UMask=0077
+
+[Install]
+WantedBy=default.target

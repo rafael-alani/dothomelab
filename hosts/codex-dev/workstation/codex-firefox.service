@@ -1,0 +1,17 @@
+[Unit]
+Description=Codex persistent Firefox
+Requires=codex-desktop.service
+After=codex-desktop.service codex-window-manager.service network-online.target
+PartOf=codex-desktop.service
+
+[Service]
+Environment=DISPLAY=:1
+Environment=XAUTHORITY=/workspace/config/desktop/Xauthority
+ExecStart=/usr/bin/firefox-esr --no-remote --profile /workspace/browser-profiles/firefox about:blank
+Restart=on-failure
+RestartSec=3
+UMask=0077
+MemoryMax=3G
+
+[Install]
+WantedBy=default.target

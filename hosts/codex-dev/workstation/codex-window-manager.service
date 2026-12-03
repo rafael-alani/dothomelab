@@ -1,0 +1,16 @@
+[Unit]
+Description=Codex desktop window manager
+Requires=codex-desktop.service
+After=codex-desktop.service
+PartOf=codex-desktop.service
+
+[Service]
+Environment=DISPLAY=:1
+Environment=XAUTHORITY=/workspace/config/desktop/Xauthority
+ExecStart=/usr/bin/openbox
+Restart=on-failure
+RestartSec=3
+UMask=0077
+
+[Install]
+WantedBy=default.target

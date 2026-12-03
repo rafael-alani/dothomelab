@@ -1,0 +1,13 @@
+[Unit]
+Description=Codex private virtual desktop
+ConditionPathIsMountPoint=/workspace
+
+[Service]
+ExecStart=/usr/bin/Xtigervnc :1 -geometry 1440x900 -depth 24 -rfbport -1 -rfbunixpath %t/codex-desktop.vnc -rfbunixmode 0600 -SecurityTypes None -nolisten tcp -auth /workspace/config/desktop/Xauthority -AlwaysShared -MaxDisconnectionTime 0
+ExecStartPost=/workspace/bin/desktop wait
+Restart=on-failure
+RestartSec=3
+UMask=0077
+
+[Install]
+WantedBy=default.target

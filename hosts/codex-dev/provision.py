@@ -83,6 +83,7 @@ npm install -g --prefix /opt/codex-0.171.0 @openai/codex@0.171.0
 ln -sfn /opt/codex-0.171.0/bin/codex /usr/local/bin/codex
 runuser -u codex -- python3 /usr/local/share/codex-dev/browser/install.py
 loginctl enable-linger codex
+runuser -u codex -- env XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus python3 /usr/local/share/codex-dev/workstation/install.py
 systemctl enable --now qemu-guest-agent
 '''
     cloud = {
@@ -92,7 +93,9 @@ systemctl enable --now qemu-guest-agent
                    'ssh_authorized_keys': [key]}],
         'package_update': True,
         'packages': ['qemu-guest-agent', 'git', 'curl', 'ca-certificates', 'python3', 'python3-venv',
-                     'tmux', 'unzip', 'xz-utils', 'openjdk-21-jdk-headless', 'chromium', 'bubblewrap'],
+                     'tmux', 'unzip', 'xz-utils', 'openjdk-21-jdk-headless', 'chromium', 'bubblewrap',
+                     'tigervnc-standalone-server', 'openbox', 'novnc', 'websockify', 'xterm',
+                     'firefox-esr', 'xdotool', 'scrot', 'xauth', 'dbus-x11', 'fonts-dejavu-core'],
         'write_files': [
             {'path': '/usr/local/sbin/install-branchline-node', 'permissions': '0755', 'content': node_installer},
             {'path': '/usr/local/sbin/codex-dev-setup', 'permissions': '0755', 'content': setup}],
@@ -102,6 +105,13 @@ systemctl enable --now qemu-guest-agent
         cloud['write_files'].append({
             'path': f'/usr/local/share/codex-dev/browser/{name}', 'permissions': '0644',
             'content': (Path(__file__).resolve().parent / 'browser' / name).read_text(),
+        })
+    for source in sorted((Path(__file__).resolve().parent / 'workstation').iterdir()):
+        if source.suffix not in ('.service', '.md') and source.name not in ('install.py', 'desktop.py'):
+            continue
+        cloud['write_files'].append({
+            'path': f'/usr/local/share/codex-dev/workstation/{source.name}',
+            'permissions': '0644', 'content': source.read_text(),
         })
     snippet.write_text('#cloud-config\n' + json.dumps(cloud, indent=2) + '\n')
     snippet.chmod(0o600)

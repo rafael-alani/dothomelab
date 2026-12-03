@@ -1,0 +1,17 @@
+[Unit]
+Description=Codex persistent visible Chromium
+Requires=codex-desktop.service
+After=codex-desktop.service codex-window-manager.service network-online.target
+PartOf=codex-desktop.service
+
+[Service]
+Environment=DISPLAY=:1
+Environment=XAUTHORITY=/workspace/config/desktop/Xauthority
+ExecStart=/usr/bin/chromium --user-data-dir=/workspace/browser-profiles/chromium --remote-debugging-address=127.0.0.1 --remote-debugging-port=9222 --no-first-run about:blank
+Restart=on-failure
+RestartSec=3
+UMask=0077
+MemoryMax=3G
+
+[Install]
+WantedBy=default.target
