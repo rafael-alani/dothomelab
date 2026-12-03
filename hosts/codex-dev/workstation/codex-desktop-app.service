@@ -1,0 +1,18 @@
+[Unit]
+Description=ChatGPT and Codex desktop app on the homelab
+Requires=codex-desktop.service
+After=codex-desktop.service codex-window-manager.service codex-backend.service
+PartOf=codex-desktop.service
+
+[Service]
+Environment=DISPLAY=:1
+Environment=XAUTHORITY=/workspace/config/desktop/Xauthority
+Environment=XDG_CONFIG_HOME=/workspace/desktop-app/config
+Environment=XDG_DATA_HOME=/workspace/desktop-app/data
+ExecStart=/usr/bin/chatgpt --ozone-platform=x11
+Restart=on-failure
+RestartSec=10
+UMask=0077
+
+[Install]
+WantedBy=default.target

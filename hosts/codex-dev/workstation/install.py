@@ -29,14 +29,15 @@ def write(target, content, mode=0o600):
 def install(source):
     if os.getuid() != 1000 or not os.path.ismount(WORKSPACE):
         raise RuntimeError('Run as codex with the canonical /workspace mount present')
-    for binary in ('Xtigervnc', 'openbox', 'websockify', 'firefox-esr', 'chromium', 'xdotool', 'scrot', 'xauth'):
+    for binary in ('Xtigervnc', 'openbox', 'websockify', 'firefox-esr', 'chromium', 'xdotool', 'scrot', 'xauth', 'chatgpt'):
         if not shutil.which(binary):
             raise RuntimeError(f'Missing desktop package: {binary}')
     os.umask(0o077)
     if subprocess.run(['/usr/local/bin/codex', 'app-server', 'daemon', 'version'],
                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode:
         subprocess.run(['/usr/local/bin/codex', 'app-server', 'daemon', 'bootstrap'], check=True)
-    for name in ('config/desktop', 'browser-profiles/chromium', 'browser-profiles/firefox', 'browser-artifacts'):
+    for name in ('config/desktop', 'browser-profiles/chromium', 'browser-profiles/firefox', 'browser-artifacts',
+                 'desktop-app/config', 'desktop-app/data'):
         directory = WORKSPACE / name
         directory.mkdir(parents=True, exist_ok=True, mode=0o700)
         if directory.is_symlink() or directory.stat().st_uid != os.getuid():

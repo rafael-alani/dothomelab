@@ -83,6 +83,7 @@ npm install -g --prefix /opt/codex-0.171.0 @openai/codex@0.171.0
 ln -sfn /opt/codex-0.171.0/bin/codex /usr/local/bin/codex
 runuser -u codex -- python3 /usr/local/share/codex-dev/browser/install.py
 loginctl enable-linger codex
+bash /usr/local/share/codex-dev/workstation/install-desktop-app.sh
 runuser -u codex -- env XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus python3 /usr/local/share/codex-dev/workstation/install.py
 systemctl enable --now qemu-guest-agent
 '''
@@ -107,7 +108,7 @@ systemctl enable --now qemu-guest-agent
             'content': (Path(__file__).resolve().parent / 'browser' / name).read_text(),
         })
     for source in sorted((Path(__file__).resolve().parent / 'workstation').iterdir()):
-        if source.suffix not in ('.service', '.md') and source.name not in ('install.py', 'desktop.py', 'firefox.py'):
+        if source.suffix not in ('.service', '.md') and source.name not in ('install.py', 'desktop.py', 'firefox.py', 'install-desktop-app.sh'):
             continue
         cloud['write_files'].append({
             'path': f'/usr/local/share/codex-dev/workstation/{source.name}',
