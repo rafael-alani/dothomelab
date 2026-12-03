@@ -2,14 +2,15 @@
 
 Verified **2026-12-03**: [Independent Codex workstation](evidence/2026-12-03-codex-workstation.md)
 connects the desktop app to VM116 over SSH and adds persistent Firefox/Chromium
-and a private graphical viewer. An actual Codex turn finished browser and desktop
+and a private graphical viewer. The official full Linux app is also installed
+and visibly opens with the existing Codex sign-in. An actual Codex turn finished browser and desktop
 checks after its client disconnected; reconnecting recovered its result. The
 viewer tunnel also reconnects without restarting browsers. LinkedIn Connect is
 loaded in Firefox and passes 31 tests and extension lint on the VM. Pulse reports
 the VM online; its native user services have separate manual health checks.
 The private Homarr Admin tile and retained rollback database are verified.
-LinkedIn account sign-in, a full VM reboot/restore and parity with laptop-only
-plugins remain unverified.
+LinkedIn account sign-in, native in-app Browser Use acceptance, a full VM
+reboot/restore and parity with laptop-only plugins remain unverified.
 
 Verified **2026-11-30**: [Branchline migration review and preview](evidence/2026-11-30-branchline-migration-review.md)
 opens Librador, Labracore, Labradoor and the combined Skill Circuits integration

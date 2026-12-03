@@ -8,7 +8,8 @@ It initially had no graphical desktop. VM101 and staging runtimes were unchanged
 
 ## Installed revision and boundary
 
-Workstation and scoped Homarr source: `6571984d81099eb5c75ba0de93234588576ca0b7`
+Workstation source: `0d9e01ae808450eb7d790c3817ebbb0091245316`.
+Scoped Homarr source: `6571984d81099eb5c75ba0de93234588576ca0b7`,
 on review branch `codex/agent-workstation`, following `7fb7048` and `3636d0d`.
 VM source is retained under `/workspace/tools/workstation/releases/<commit>`;
 `/workspace/config/workstation-commit` records the installed revision.
@@ -18,7 +19,7 @@ Follow-up documentation commits do not change this runtime. Shared LXC
 The user connected the Codex SSH host. The app lists a remote `skill-circuits`
 project at `/workspace/repos/skill-circuits` on `remote-ssh-discovered:codex-dev`.
 The managed backend reports `0.173.0` after its native updater; the shell CLI
-remains `0.171.0`. Six new user services are active/enabled, login linger is on,
+remains `0.171.0`. Seven new user services are active/enabled, login linger is on,
 and the existing Branchline worker remains active. A oneshot backend unit is
 supplemented by the actual daemon version/status check.
 
@@ -66,6 +67,26 @@ the same profile; it does not disable Firefox signing policy.
 
 ## Source, tests and monitoring
 
+OpenAI's [Linux app guide](https://learn.chatgpt.com/docs/linux/linux-app)
+and [release notes](https://help.openai.com/en/articles/6825453-chatgpt-release-notes)
+confirmed Debian13 and native browser support. The official package
+`chatgpt_26.1123.101703_amd64.deb` was downloaded from the guide's vendor URL,
+retained, and SHA-256 pinned:
+`96e9fe1a07d7d818fba7fd01645a5ff8ec4a9bc717cb72028cdf586d98ffa731`.
+Its versioned vendor URL returned 200. Installation through the PVE guest agent
+exited 0 with 11 new packages and no upgrades/removals. The package installs
+OpenAI's signing key and apt source; the installer does not disable sandboxing.
+
+`codex-desktop-app.service` launched the actual Linux app on display `:1`.
+The viewer visibly showed the Codex home screen, account avatar and saved remote
+verification chat without another sign-in. It kept PID 7234 with zero restarts;
+its config/data directories are mode 0700 under `/workspace/desktop-app`, and
+the app writes its Chromium state there. VM memory had 5.7 GiB available and no
+new non-loopback listener appeared. Existing desktop/browser/worker services
+remained active. Native Browser Use acceptance inside that UI remains pending;
+the automation tool does not permit operating Codex's own UI. Linux general
+desktop Computer Use and account-relay device pairing are not claimed.
+
 The selected extension project at `/workspace/repos/linkedin-connect` matches
 the operator's seven selected source/test/manifest/lockfile/README files:
 tree digest `8c5d5971749d8f2fb49a091a6314df4f1befb998c8344dee4a9ceed5c5469afe`.
@@ -101,8 +122,8 @@ reowned or chmodded. No new backup or restore was needed for runtime installatio
 existing scheduled encrypted appdata scope contains the durable workspace.
 
 This verifies a real client disconnect, not physical laptop shutdown, a full VM
-reboot, or disaster recovery. LinkedIn sign-in and authenticated extension use
-remain the user's pending step. A task needing human approval may pause while
+reboot, or disaster recovery. LinkedIn sign-in, authenticated extension use and
+a native in-app Browser Use check remain user-assisted steps. A task needing human approval may pause while
 disconnected. VM-native browser tools work independently; laptop-only plugins,
-Mac apps and proprietary Browser Use parity are not claimed. Source and recovery
+Mac apps and full cross-platform feature parity are not claimed. Source and recovery
 instructions are published on the review branch, never promoted to `main`.

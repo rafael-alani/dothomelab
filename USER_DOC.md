@@ -581,6 +581,11 @@ parallel preview tests use isolated browsers. See the
 [connection and desktop runbook](hosts/codex-dev/README.md#independent-agents-and-a-visible-desktop)
 for CLI sessions, reconnecting, installed extensions and capability limits.
 
+The VM also runs the full Linux ChatGPT/Codex desktop app. For its native
+Browser Use and plugin workflows, start the chat **inside that app in the VM
+viewer**; its **This computer** is the VM. Leave the VM app open when you close
+the viewer. The app's own browser has a separate sign-in from Firefox/Chromium.
+
 ## Troubleshooting
 
 Change personal preferences in the app/client, users and library permissions

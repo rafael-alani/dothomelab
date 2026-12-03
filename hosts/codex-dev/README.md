@@ -29,7 +29,8 @@ This is separate from the full homelab bootstrap and HAOS VMA restore contract.
 Cloud-init installs Git, Python, tmux, Java 21, Chromium, the QEMU guest agent,
 Node `24.22.3`, bubblewrap and Codex CLI `0.171.0` through
 `/usr/local/bin/codex`. It also installs the pinned browser integration and
-the persistent desktop below (TigerVNC, Openbox, noVNC, Firefox ESR and helpers).
+the persistent desktop below (TigerVNC, Openbox, noVNC, Firefox ESR and helpers),
+plus the official ChatGPT/Codex Linux desktop package `26.1123.101703`.
 The cloud image, package/npm registries
 and Node distribution are external rebuild inputs. Review cloud-init completion
 before using the machine. Confirm the VM's SSH host fingerprint through the
@@ -67,6 +68,7 @@ Inspect `findmnt`, `stat`, `namei` and consumers before permission changes.
 | `/workspace/tools/playwright-mcp` | Lockfile-addressed browser tool releases |
 | `/workspace/browser-artifacts` | Private screenshot/output directory per browser session |
 | `/workspace/browser-profiles` | Persistent Chromium and Firefox profiles, including private login state |
+| `/workspace/desktop-app` | Private config/data for the full Linux app and its built-in browser |
 | `/workspace/tools/workstation/releases/<commit>` | Retained desktop installer releases |
 
 Keep work in these paths. The guest home, installed packages and root disk are
@@ -217,12 +219,15 @@ SSH shell is not itself a persistence guarantee.
 The screenshot's **Control other devices** permission concerns account-based
 remote access; it does not provision this workstation or move a laptop browser
 onto it. This deployment uses the SSH remote-host connection. Native account
-relay registration remains disabled. OpenAI describes the distinction in its
-[remote workflow guide](https://developers.openai.com/blog/mastering-codex-remote-for-engineering).
+relay registration remains disabled. OpenAI's current
+[remote connection guide](https://learn.chatgpt.com/docs/remote-connections)
+documents Mac/Windows hosts for that device-pairing flow; Linux here uses SSH
+or the private desktop viewer.
 Laptop-only plugins, native Mac apps and local browser sessions do not become
 VM tools automatically. The independent acceptance covers VM-native Codex,
-Playwright MCP, Firefox and the desktop helper; it does not establish parity
-with every desktop-app connector or the proprietary Browser Use integration.
+Playwright MCP, Firefox and the desktop helper. The full Linux app is installed
+and opens using the existing Codex sign-in, but its native Browser Use journey
+and individual desktop-app connectors require separate acceptance.
 
 Open the VM desktop from the operator checkout:
 
@@ -238,6 +243,16 @@ cannot create SSH tunnels and is intentionally not pinged by Homarr.
 The VM now has a graphical desktop on virtual display `:1`; it needs no monitor
 or active viewer. Firefox and Chromium profiles live on canonical appdata.
 Sign in inside the VM browser once; laptop cookies are not copied.
+
+For native app/plugin workflows, use **ChatGPT/Codex inside the VM desktop**.
+Its footer's **This computer** means VM116. Start the chat there and leave that
+VM application running; closing the viewer does not close it. The standalone
+Chromium/Firefox profiles and the app's built-in browser are separate, so sign
+in to whichever browser the task uses. The
+[official Linux preview](https://learn.chatgpt.com/docs/linux/linux-app) supports
+browser workflows but not general desktop Computer Use. The Firefox helper
+remains available for extension UI. Native Browser Use acceptance is pending
+the user operating the VM app; the automation tool blocks control of Codex's UI.
 
 | Agent tool | Browser ownership |
 |---|---|
@@ -255,14 +270,14 @@ lockfile and source came from the operator's project. Other extensions and their
 native bridges, vaults or credentials need their own explicit migration.
 
 User services `codex-desktop`, `codex-window-manager`, `codex-desktop-viewer`,
-`codex-chromium`, `codex-firefox` and `codex-backend` are enabled under UID1000,
+`codex-chromium`, `codex-firefox`, `codex-desktop-app` and `codex-backend` are enabled under UID1000,
 with login linger. The existing Branchline worker is separate. The backend unit
 starts the managed daemon; its oneshot status alone is not daemon health.
 Check actual runtime with:
 
 ```bash
 ssh codex-dev 'codex app-server daemon version'
-ssh codex-dev 'systemctl --user is-active codex-desktop codex-window-manager codex-desktop-viewer codex-chromium codex-firefox branchline-worker'
+ssh codex-dev 'systemctl --user is-active codex-desktop codex-window-manager codex-desktop-viewer codex-chromium codex-firefox codex-desktop-app branchline-worker'
 ssh codex-dev 'loginctl show-user codex -p Linger; ss -ltn'
 ```
 
@@ -275,8 +290,15 @@ services individually. Use the checks above to diagnose those processes.
 
 For an existing VM, install the packages listed by `provision.py` through the
 PVE guest agent, then copy `workstation/` from the accepted Git commit to
-`/workspace/tools/workstation/releases/<commit>` and run its `install.py` as
-`codex`. Install the isolated browser integration first. The installer preserves
+`/workspace/tools/workstation/releases/<commit>`. Run `install-desktop-app.sh`
+as root through the guest agent, then `install.py` as `codex`.
+The app installer verifies a pinned SHA-256 from the official versioned package
+URL, or the retained package in `/workspace/tools/chatgpt-downloads`. It preserves
+an already installed version. OpenAI's package configures its signed apt source;
+later desktop app updates are manual and should be coordinated with active work.
+Its service uses X11 and private `XDG_CONFIG_HOME`/`XDG_DATA_HOME` under
+`/workspace/desktop-app`; no sandbox-disabling launch flags are used.
+Install the isolated browser integration first. The installer preserves
 other MCP entries, account state and profiles, retaining private config backups.
 Rerunning enables services but does not restart healthy running browsers. Record
 the installed source commit in `/workspace/config/workstation-commit`.

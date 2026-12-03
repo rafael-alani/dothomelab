@@ -132,8 +132,8 @@ selections are canonical workspace records; agent sessions and checkout artifact
 live under the VM's durable `/workspace`. MCP connects either a local client or
 a network-reachable HTTP client to the same planning and context API.
 
-VM116 also owns a persistent graphical display, Firefox/Chromium profiles and
-the managed Codex daemon. Viewer and browser-debugging listeners remain on
+VM116 also owns a persistent graphical display, the full Linux ChatGPT/Codex app,
+Firefox/Chromium profiles and the managed Codex daemon. Viewer and browser-debugging listeners remain on
 loopback; the viewing client tunnels through authenticated SSH. Disconnecting
 the client leaves remote processes running. Isolated Playwright sessions support
 parallel tests; the signed-in desktop is shared by the development account.
