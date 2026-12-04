@@ -4,6 +4,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
 import xml.etree.ElementTree as ET
@@ -166,6 +167,73 @@ class DesktopControls(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             installer.persistent_gradle(self.home)
         self.assertEqual(existing.readlink(), other)
+
+
+class EditorPackageLauncher(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.root = Path(self.temporary.name)
+        self.bin = self.root / 'bin'
+        self.bin.mkdir()
+        self.installer = Path(__file__).with_name('install-editor.sh').resolve()
+        self.wrapper = Path(__file__).with_name('editor.sh').resolve()
+        self.target = self.root / 'code'
+        self.apt_marker = self.root / 'apt-called'
+        for name, script in {
+            'dpkg-query': '#!/bin/sh\nprintf "%s\\n" "${EDITOR_TEST_PACKAGE_STATE}"\n',
+            'apt-get': '#!/bin/sh\nprintf unexpected > "$EDITOR_TEST_APT_MARKER"\nexit 99\n',
+            'curl': '#!/bin/sh\nexit 99\n',
+        }.items():
+            command = self.bin / name
+            command.write_text(script)
+            command.chmod(0o700)
+
+    def tearDown(self):
+        self.temporary.cleanup()
+
+    def run_installer(self, state='installed 99.0.0'):
+        environment = dict(os.environ, PATH=f'{self.bin}:{os.environ["PATH"]}',
+                           EDITOR_TEST_PACKAGE_STATE=state, EDITOR_TEST_APT_MARKER=str(self.apt_marker))
+        result = subprocess.run(['bash', '-c', 'source "$1"; install_editor "$2" "$3"',
+                                 'editor-test', str(self.installer), str(self.wrapper), str(self.target)],
+                                env=environment, text=True, capture_output=True)
+        self.assertFalse(self.apt_marker.exists(), 'Preserving an installed version must not call apt')
+        return result
+
+    def test_existing_newer_package_still_gets_durable_launcher(self):
+        result = self.run_installer()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('Preserving installed VS Code 99.0.0', result.stdout)
+        self.assertEqual(self.target.read_bytes(), self.wrapper.read_bytes())
+        self.assertEqual(self.target.stat().st_mode & 0o777, 0o755)
+
+    def test_identical_launcher_is_not_rewritten(self):
+        self.target.write_bytes(self.wrapper.read_bytes())
+        self.target.chmod(0o755)
+        os.utime(self.target, ns=(1234567890000000000, 1234567890000000000))
+        before = self.target.stat().st_mtime_ns
+        result = self.run_installer()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.target.stat().st_mtime_ns, before)
+
+    def test_unrelated_launcher_is_preserved(self):
+        self.target.write_text('existing custom launcher\n')
+        result = self.run_installer()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('Preserve the unrelated launcher', result.stderr)
+        self.assertEqual(self.target.read_text(), 'existing custom launcher\n')
+
+    def test_symlink_is_preserved_even_if_contents_match(self):
+        self.target.symlink_to(self.wrapper)
+        result = self.run_installer()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.target.readlink(), self.wrapper)
+
+    def test_partial_package_does_not_create_launcher(self):
+        result = self.run_installer('unpacked 1.149.0')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('incomplete package state', result.stderr)
+        self.assertFalse(self.target.exists())
 
 
 if __name__ == '__main__':

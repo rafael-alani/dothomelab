@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Operator acceptance test: Node >=22, SSH alias codex-dev; consumes one agent turn.
+// Operator acceptance test: Node >=22, SSH alias codex-dev; start/resume consumes one turn.
 import { spawn, execFileSync } from 'node:child_process';
 import { createServer } from 'node:net';
 import { once } from 'node:events';
@@ -7,11 +7,11 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 
 process.umask(0o077);
 const [action, receiptPath] = process.argv.slice(2);
-if (!['start', 'read'].includes(action) || !receiptPath) {
-  throw new Error('Usage: node verify-disconnect.mjs start|read /absolute/receipt.json');
+if (!['start', 'read', 'resume'].includes(action) || !receiptPath) {
+  throw new Error('Usage: node verify-disconnect.mjs start|read|resume /absolute/receipt.json');
 }
 if (action === 'start' && existsSync(receiptPath)) throw new Error('Preserve the existing receipt');
-let ssh, socket, ws, receipt;
+let ssh, socket, ws, receipt, continuationReceipt;
 // The daemon control socket speaks WebSocket. Proxy bytes without inventing framing.
 const bridge = createServer(connection => {
   socket = connection;
@@ -31,12 +31,16 @@ const deadline = setTimeout(() => {
       receipt.disconnect_reason = 'client_timeout';
       writeFileSync(receiptPath, JSON.stringify(receipt, null, 2) + '\n');
     }
+    if (continuationReceipt) {
+      continuationReceipt.continuation.client_timeout_at = Date.now() / 1000;
+      writeFileSync(receiptPath, JSON.stringify(continuationReceipt, null, 2) + '\n');
+    }
   } finally {
     console.error('Acceptance client timed out');
     cleanup();
     process.exitCode = 1;
   }
-}, action === 'start' ? 420000 : 180000);
+}, action === 'read' ? 180000 : 420000);
 function cleanup() {
   clearTimeout(deadline);
   ws?.close();
@@ -79,9 +83,43 @@ try {
     const { thread } = await call('thread/read', { threadId: receipt.thread, includeTurns: true });
     console.log(JSON.stringify({ thread: thread.id, status: thread.status,
       disconnected_at: receipt.disconnected_at ?? null, disconnect_reason: receipt.disconnect_reason ?? null,
+      continuation: receipt.continuation ?? null,
       turns: thread.turns.map(t => ({
-      status: t.status, error: t.error, messages: t.items.filter(i => i.type === 'agentMessage').map(i => i.text)
+      id: t.id, status: t.status, error: t.error, messages: t.items.filter(i => i.type === 'agentMessage').map(i => i.text)
     })) }, null, 2));
+  } else if (action === 'resume') {
+    const saved = JSON.parse(readFileSync(receiptPath));
+    if (saved.continuation) throw new Error('Preserve the existing continuation; use read');
+    const { thread } = await call('thread/read', { threadId: saved.thread, includeTurns: true });
+    if (thread.turns.find(t => t.id === saved.turn)?.status !== 'completed') {
+      throw new Error('The original verification turn must be completed before resuming');
+    }
+    if (thread.turns.some(t => t.status === 'inProgress')) throw new Error('The thread is already running');
+    const resumed = await call('thread/resume', { threadId: saved.thread });
+    if (resumed.thread.id !== saved.thread || resumed.cwd !== saved.workspace) {
+      throw new Error('Resumed thread identity or working directory differs from the receipt');
+    }
+    if (resumed.thread.turns.some(t => t.status === 'inProgress')) throw new Error('The thread is already running');
+    const prompt = `Continue this same verification chat. Recall the prior task objective from its
+conversation history and read result.json, started.txt and after-disconnect.txt in the current
+directory. Verify the current hostname and working directory with a shell command. Create only
+continuation.json, using exclusive creation so any existing proof is preserved. Record
+objective_from_history, hostname, cwd, prior_result_title, prior_completed_at, started_at,
+after_disconnect_at and completed_at (time.time()). Report the observed results. Do not modify
+the previous files, change browsers, sign in, or perform external account actions.`;
+    const { turn } = await call('turn/start', { threadId: saved.thread, input: [{ type: 'text', text: prompt }] });
+    continuationReceipt = { ...saved, continuation: { turn: turn.id, status: turn.status, submitted_at: Date.now() / 1000 } };
+    writeFileSync(receiptPath, JSON.stringify(continuationReceipt, null, 2) + '\n');
+    while (true) {
+      const event = await receive();
+      if (event.method !== 'turn/completed' || event.params.threadId !== saved.thread || event.params.turn.id !== turn.id) continue;
+      continuationReceipt.continuation.status = event.params.turn.status;
+      continuationReceipt.continuation.completed_at = Date.now() / 1000;
+      writeFileSync(receiptPath, JSON.stringify(continuationReceipt, null, 2) + '\n');
+      console.log(JSON.stringify(continuationReceipt, null, 2));
+      if (event.params.turn.status !== 'completed') throw new Error('Continuation did not complete successfully; use read');
+      break;
+    }
   } else {
     const workspace = '/workspace/verification/disconnect-' + new Date().toISOString().replace(/[:.]/g, '-');
     execFileSync('ssh', ['-o', 'BatchMode=yes', 'codex-dev', 'umask 077; mkdir -p ' + workspace]);
