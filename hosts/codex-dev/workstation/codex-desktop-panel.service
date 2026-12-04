@@ -1,0 +1,16 @@
+[Unit]
+Description=VM116 desktop launchers and taskbar
+Requires=codex-desktop.service
+After=codex-desktop.service codex-window-manager.service
+PartOf=codex-desktop.service
+
+[Service]
+Environment=DISPLAY=:1
+Environment=XAUTHORITY=/workspace/config/desktop/Xauthority
+ExecStart=/usr/bin/tint2 -c /workspace/config/desktop/tint2.conf
+Restart=on-failure
+RestartSec=3
+UMask=0077
+
+[Install]
+WantedBy=default.target

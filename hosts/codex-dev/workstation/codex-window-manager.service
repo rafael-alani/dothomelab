@@ -7,7 +7,7 @@ PartOf=codex-desktop.service
 [Service]
 Environment=DISPLAY=:1
 Environment=XAUTHORITY=/workspace/config/desktop/Xauthority
-ExecStart=/usr/bin/openbox
+ExecStart=/usr/bin/openbox --config-file /workspace/config/desktop/openbox.xml
 Restart=on-failure
 RestartSec=3
 UMask=0077

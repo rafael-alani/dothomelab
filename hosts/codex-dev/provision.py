@@ -84,6 +84,7 @@ ln -sfn /opt/codex-0.171.0/bin/codex /usr/local/bin/codex
 runuser -u codex -- python3 /usr/local/share/codex-dev/browser/install.py
 loginctl enable-linger codex
 bash /usr/local/share/codex-dev/workstation/install-desktop-app.sh
+bash /usr/local/share/codex-dev/workstation/install-editor.sh
 runuser -u codex -- env XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus python3 /usr/local/share/codex-dev/workstation/install.py
 systemctl enable --now qemu-guest-agent
 '''
@@ -96,7 +97,8 @@ systemctl enable --now qemu-guest-agent
         'packages': ['qemu-guest-agent', 'git', 'curl', 'ca-certificates', 'python3', 'python3-venv',
                      'tmux', 'unzip', 'xz-utils', 'openjdk-21-jdk-headless', 'chromium', 'bubblewrap',
                      'tigervnc-standalone-server', 'openbox', 'novnc', 'websockify', 'xterm',
-                     'firefox-esr', 'xdotool', 'scrot', 'xauth', 'dbus-x11', 'fonts-dejavu-core'],
+                     'firefox-esr', 'xdotool', 'scrot', 'xauth', 'dbus-x11', 'fonts-dejavu-core',
+                     'tint2', 'thunar', 'mousepad', 'rsync'],
         'write_files': [
             {'path': '/usr/local/sbin/install-branchline-node', 'permissions': '0755', 'content': node_installer},
             {'path': '/usr/local/sbin/codex-dev-setup', 'permissions': '0755', 'content': setup}],
@@ -108,7 +110,7 @@ systemctl enable --now qemu-guest-agent
             'content': (Path(__file__).resolve().parent / 'browser' / name).read_text(),
         })
     for source in sorted((Path(__file__).resolve().parent / 'workstation').iterdir()):
-        if source.suffix not in ('.service', '.md') and source.name not in ('install.py', 'desktop.py', 'firefox.py', 'install-desktop-app.sh'):
+        if source.suffix not in ('.service', '.md', '.xml', '.conf') and source.name not in ('install.py', 'desktop.py', 'firefox.py', 'launch.py', 'install-desktop-app.sh', 'install-editor.sh', 'editor.sh'):
             continue
         cloud['write_files'].append({
             'path': f'/usr/local/share/codex-dev/workstation/{source.name}',

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<openbox_menu xmlns="http://openbox.org/3.4/menu">
+  <menu id="vm116-menu" label="VM116 · codex-dev">
+    <separator label="Remote PC · VM116"/>
+    <item label="Terminal   Ctrl+Alt+T"><action name="Execute"><command>/workspace/bin/workstation terminal</command></action></item>
+    <item label="Files · /workspace/repos   Super+E"><action name="Execute"><command>/workspace/bin/workstation files</command></action></item>
+    <item label="VS Code   Ctrl+Alt+E"><action name="Execute"><command>/workspace/bin/workstation editor</command></action></item>
+    <item label="Text editor · Mousepad"><action name="Execute"><command>/workspace/bin/workstation text-editor</command></action></item>
+    <separator/>
+    <item label="Chromium · persistent browser"><action name="Execute"><command>/workspace/bin/workstation chromium</command></action></item>
+    <item label="Firefox · persistent browser"><action name="Execute"><command>/workspace/bin/workstation firefox</command></action></item>
+    <item label="Codex · on VM116"><action name="Execute"><command>/workspace/bin/workstation codex</command></action></item>
+    <separator/>
+    <item label="Window list"><action name="ShowMenu"><menu>client-list-combined-menu</menu></action></item>
+  </menu>
+</openbox_menu>

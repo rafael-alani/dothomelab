@@ -6,9 +6,20 @@ import secrets
 import shutil
 import subprocess
 import tempfile
+import xml.etree.ElementTree as ET
 
 WORKSPACE = Path('/workspace')
 POINTER = 'For signed-in browser or Firefox extension work, read /workspace/config/desktop.md.'
+OPENBOX_NS = 'http://openbox.org/3.4/rc'
+APPS = (
+    ('terminal', 'VM116 Terminal', 'utilities-terminal'),
+    ('files', 'VM116 Files', 'system-file-manager'),
+    ('editor', 'VM116 VS Code', 'code'),
+    ('text-editor', 'VM116 Text Editor', 'accessories-text-editor'),
+    ('chromium', 'VM116 Chromium', 'chromium'),
+    ('firefox', 'VM116 Firefox', 'firefox-esr'),
+    ('codex', 'VM116 Codex', 'chatgpt'),
+)
 
 
 def write(target, content, mode=0o600):
@@ -26,10 +37,69 @@ def write(target, content, mode=0o600):
     os.replace(temporary, target)
 
 
+def desktop_controls(source, home, defaults=Path('/etc/xdg/openbox/rc.xml')):
+    """Keep user preferences, adding only unclaimed workstation shortcuts."""
+    directory = WORKSPACE / 'config/desktop'
+    target = directory / 'openbox.xml'
+    original = home / '.config/openbox/rc.xml'
+    existing = target if target.exists() else original if original.exists() else defaults
+    tree = ET.fromstring(existing.read_text(), parser=ET.XMLParser(target=ET.TreeBuilder(insert_comments=True)))
+    tag = lambda name: f'{{{OPENBOX_NS}}}{name}'
+    ET.register_namespace('', OPENBOX_NS)
+    menus = tree.find(tag('menu'))
+    if menus is None:
+        menus = ET.SubElement(tree, tag('menu'))
+    menu_path = str(directory / 'workstation-menu.xml')
+    if not any(item.text == menu_path for item in menus.findall(tag('file'))):
+        ET.SubElement(menus, tag('file')).text = menu_path
+    keyboard = tree.find(tag('keyboard'))
+    if keyboard is None:
+        keyboard = ET.SubElement(tree, tag('keyboard'))
+    for key, app in (('C-A-t', 'terminal'), ('C-A-e', 'editor'), ('W-e', 'files'), ('C-A-space', None)):
+        if any(binding.get('key', '').lower() == key.lower() for binding in keyboard.findall(tag('keybind'))):
+            continue
+        binding = ET.SubElement(keyboard, tag('keybind'), key=key)
+        action = ET.SubElement(binding, tag('action'), name='Execute' if app else 'ShowMenu')
+        ET.SubElement(action, tag('command') if app else tag('menu')).text = (
+            f'/workspace/bin/workstation {app}' if app else 'vm116-menu')
+    if not original.exists() and not target.exists():
+        # A fresh desktop gets the useful menu on right-click; retain a user's bindings.
+        for context in tree.findall(f"{tag('mouse')}/{tag('context')}[@name='Root']"):
+            for action in context.findall(f"{tag('mousebind')}/{tag('action')}[@name='ShowMenu']/{tag('menu')}"):
+                if action.text == 'root-menu':
+                    action.text = 'vm116-menu'
+    write(target, ET.tostring(tree, encoding='unicode') + '\n')
+    menu = directory / 'workstation-menu.xml'
+    if not menu.exists():
+        write(menu, (source / 'workstation-menu.xml').read_text())
+    panel = directory / 'tint2.conf'
+    if not panel.exists():
+        write(panel, (source / 'tint2.conf').read_text())
+    for app, name, icon in APPS:
+        write(directory / 'applications' / f'{app}.desktop', f'''[Desktop Entry]
+Type=Application
+Name={name}
+Comment=Open on codex-dev (VM116)
+Exec=/workspace/bin/workstation {app}
+Icon={icon}
+Terminal=false
+''')
+    write(WORKSPACE / 'bin/workstation', (source / 'launch.py').read_text(), 0o700)
+    write(WORKSPACE / 'bin/code', (source / 'editor.sh').read_text(), 0o700)
+    settings = WORKSPACE / 'editor/vscode/data/User/settings.json'
+    if not settings.exists():
+        write(settings, '''{
+  "window.title": "VM116 · ${dirty}${activeEditorShort}${separator}${rootName}${separator}${appName}",
+  "window.restoreWindows": "all"
+}
+''')
+
+
 def install(source):
     if os.getuid() != 1000 or not os.path.ismount(WORKSPACE):
         raise RuntimeError('Run as codex with the canonical /workspace mount present')
-    for binary in ('Xtigervnc', 'openbox', 'websockify', 'firefox-esr', 'chromium', 'xdotool', 'scrot', 'xauth', 'chatgpt'):
+    for binary in ('Xtigervnc', 'openbox', 'websockify', 'firefox-esr', 'chromium', 'xdotool',
+                   'scrot', 'xauth', 'chatgpt', 'xterm', 'tint2', 'thunar', 'mousepad', 'code'):
         if not shutil.which(binary):
             raise RuntimeError(f'Missing desktop package: {binary}')
     os.umask(0o077)
@@ -37,7 +107,8 @@ def install(source):
                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode:
         subprocess.run(['/usr/local/bin/codex', 'app-server', 'daemon', 'bootstrap'], check=True)
     for name in ('config/desktop', 'browser-profiles/chromium', 'browser-profiles/firefox', 'browser-artifacts',
-                 'desktop-app/config', 'desktop-app/data'):
+                 'desktop-app/config', 'desktop-app/data', 'desktop-user/config', 'desktop-user/data',
+                 'desktop-user/state', 'editor/vscode/data', 'editor/vscode/extensions'):
         directory = WORKSPACE / name
         directory.mkdir(parents=True, exist_ok=True, mode=0o700)
         if directory.is_symlink() or directory.stat().st_uid != os.getuid():
@@ -50,6 +121,7 @@ def install(source):
     write(WORKSPACE / 'bin/desktop', (source / 'desktop.py').read_text(), 0o700)
     write(WORKSPACE / 'bin/desktop-firefox', (source / 'firefox.py').read_text(), 0o700)
     write(WORKSPACE / 'config/desktop.md', (source / 'desktop.md').read_text())
+    desktop_controls(source, Path.home())
     units = Path.home() / '.config/systemd/user'
     for unit in source.glob('*.service'):
         write(units / unit.name, unit.read_text())

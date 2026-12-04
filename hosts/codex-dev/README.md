@@ -31,6 +31,9 @@ Node `24.22.3`, bubblewrap and Codex CLI `0.171.0` through
 `/usr/local/bin/codex`. It also installs the pinned browser integration and
 the persistent desktop below (TigerVNC, Openbox, noVNC, Firefox ESR and helpers),
 plus the official ChatGPT/Codex Linux desktop package `26.1123.101703`.
+The workstation also includes Thunar, a tint2 taskbar, Mousepad, rsync and
+official VS Code `1.149.0`. Its pinned installer preserves an existing editor
+version and leaves automatic Microsoft repository enrollment off.
 The cloud image, package/npm registries
 and Node distribution are external rebuild inputs. Review cloud-init completion
 before using the machine. Confirm the VM's SSH host fingerprint through the
@@ -70,6 +73,9 @@ Inspect `findmnt`, `stat`, `namei` and consumers before permission changes.
 | `/workspace/browser-profiles` | Persistent Chromium and Firefox profiles, including private login state |
 | `/workspace/desktop-app` | Private config/data for the full Linux app and its built-in browser |
 | `/workspace/tools/workstation/releases/<commit>` | Retained desktop installer releases |
+| `/workspace/editor/vscode` | VS Code settings, window state and extensions |
+| `/workspace/desktop-user` | Desktop utility settings and state |
+| `/workspace/tools/personal-skills/releases/<sha256>` | Retained portable personal skill releases |
 
 Keep work in these paths. The guest home, installed packages and root disk are
 replaceable; sessions/processes are not durable recovery state. Codex account
@@ -237,6 +243,21 @@ bash clients/codex-dev/open-desktop.sh
 bash clients/codex-dev/open-desktop.sh --disconnect
 ```
 
+In Finder, double-click `clients/codex-dev/Remote Development PC.command` in
+the canonical `/Users/rafael/Repos/dothomelab` checkout. It opens the same private
+viewer. Home LAN access or a connected Tailscale homelab subnet route is required;
+the launcher does not enable VPN or expose any port publicly. Diagnose with
+`bash clients/codex-dev/open-desktop.sh --status`.
+
+The taskbar labels this desktop **VM116 / codex-dev**. Its buttons open Terminal,
+Files, VS Code, Chromium, Firefox and Codex. Ctrl+Alt+T opens a terminal,
+Ctrl+Alt+E opens the editor, Super+E opens files, and Ctrl+Alt+Space opens the
+workstation menu. Existing customized shortcuts are preserved. Files opens
+`/workspace/repos`; work saved elsewhere in the guest home is not covered by the
+workspace contract. The terminal's `code` wrapper selects persistent editor
+data and extensions on appdata. Mousepad is available as a lightweight text editor.
+These additions are undergoing [current acceptance](../../docs/evidence/2026-12-05-persistent-dev-pc.md).
+
 The private Homarr **Admin** board has **Codex desktop · SSH tunnel** pointing
 to the same local viewer. Start the script on that computer first; the tile
 cannot create SSH tunnels and is intentionally not pinged by Homarr.
@@ -292,6 +313,8 @@ For an existing VM, install the packages listed by `provision.py` through the
 PVE guest agent, then copy `workstation/` from the accepted Git commit to
 `/workspace/tools/workstation/releases/<commit>`. Run `install-desktop-app.sh`
 as root through the guest agent, then `install.py` as `codex`.
+Run `install-editor.sh` as root before the user installer as well. The editor
+installer verifies its pinned vendor SHA-256 and preserves any installed version.
 The app installer verifies a pinned SHA-256 from the official versioned package
 URL, or the retained package in `/workspace/tools/chatgpt-downloads`. It preserves
 an already installed version. OpenAI's package configures its signed apt source;
@@ -329,6 +352,26 @@ Browser restart closes active windows. Backend restart interrupts active turns.
 Do not delete the workspace or downgrade a browser over its current profile.
 The dashboard change retains a mode-0600 SQLite backup through the standard
 Homarr apply helper; whole-database restore would undo later dashboard edits.
+
+## Personal coding skills
+
+From the operator checkout, preview then apply the portable coding/documentation
+cohort. This copies only selected skill resources, not Codex account files,
+application connections, MCP secrets or plugin caches:
+
+```bash
+python3 clients/codex-dev/sync-skills.py --dry-run
+python3 clients/codex-dev/sync-skills.py --apply
+```
+
+The helper validates hashes and the canonical VM mount, refuses unrelated skill
+destinations, and records previous symlink targets under
+`/workspace/tools/personal-skills/links-before-<hash>.json`. Previous releases
+remain available. Start a new remote chat to discover changed skills. Restore
+only a named skill's recorded link to roll back; a null prior target means it
+was newly installed. Skill availability does not install its external tools or
+grant service credentials. Machine-specific and infrastructure skills are
+excluded from this cohort.
 
 ## Recovery limits
 
