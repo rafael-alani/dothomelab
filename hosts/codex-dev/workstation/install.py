@@ -12,9 +12,9 @@ WORKSPACE = Path('/workspace')
 POINTER = 'For signed-in browser or Firefox extension work, read /workspace/config/desktop.md.'
 OPENBOX_NS = 'http://openbox.org/3.4/rc'
 APPS = (
-    ('terminal', 'VM116 Terminal', 'utilities-terminal'),
-    ('files', 'VM116 Files', 'system-file-manager'),
-    ('editor', 'VM116 VS Code', 'code'),
+    ('terminal', 'VM116 Terminal', '/usr/share/pixmaps/xterm-color_48x48.xpm'),
+    ('files', 'VM116 Files', '/usr/share/icons/hicolor/48x48/apps/org.xfce.thunar.png'),
+    ('editor', 'VM116 VS Code', '/usr/share/code/resources/app/resources/linux/code.png'),
     ('text-editor', 'VM116 Text Editor', 'accessories-text-editor'),
     ('chromium', 'VM116 Chromium', 'chromium'),
     ('firefox', 'VM116 Firefox', 'firefox-esr'),
@@ -95,6 +95,16 @@ Terminal=false
 ''')
 
 
+def persistent_gradle(home):
+    target = WORKSPACE / 'cache/gradle'
+    link = home / '.gradle'
+    if link.is_symlink() and link.resolve() == target.resolve():
+        return
+    if link.exists() or link.is_symlink():
+        raise RuntimeError(f'Preserve existing Gradle state; inspect before linking: {link}')
+    link.symlink_to(target, target_is_directory=True)
+
+
 def install(source):
     if os.getuid() != 1000 or not os.path.ismount(WORKSPACE):
         raise RuntimeError('Run as codex with the canonical /workspace mount present')
@@ -108,7 +118,7 @@ def install(source):
         subprocess.run(['/usr/local/bin/codex', 'app-server', 'daemon', 'bootstrap'], check=True)
     for name in ('config/desktop', 'browser-profiles/chromium', 'browser-profiles/firefox', 'browser-artifacts',
                  'desktop-app/config', 'desktop-app/data', 'desktop-user/config', 'desktop-user/data',
-                 'desktop-user/state', 'editor/vscode/data', 'editor/vscode/extensions'):
+                 'desktop-user/state', 'editor/vscode/data', 'editor/vscode/extensions', 'cache/gradle'):
         directory = WORKSPACE / name
         directory.mkdir(parents=True, exist_ok=True, mode=0o700)
         if directory.is_symlink() or directory.stat().st_uid != os.getuid():
@@ -122,6 +132,7 @@ def install(source):
     write(WORKSPACE / 'bin/desktop-firefox', (source / 'firefox.py').read_text(), 0o700)
     write(WORKSPACE / 'config/desktop.md', (source / 'desktop.md').read_text())
     desktop_controls(source, Path.home())
+    persistent_gradle(Path.home())
     units = Path.home() / '.config/systemd/user'
     for unit in source.glob('*.service'):
         write(units / unit.name, unit.read_text())

@@ -140,6 +140,33 @@ class DesktopControls(unittest.TestCase):
                 '/workspace/bin/code', ['/workspace/bin/code', '/workspace/repos']))
             self.assertEqual(execute.call_args.args[2]['DISPLAY'], ':1')
 
+    def test_gradle_default_points_to_canonical_cache_and_is_repeatable(self):
+        cache = installer.WORKSPACE / 'cache/gradle'
+        cache.mkdir(parents=True)
+        (cache / 'gradle.properties').write_text('org.gradle.parallel=true\n')
+        installer.persistent_gradle(self.home)
+        installer.persistent_gradle(self.home)
+        self.assertEqual((self.home / '.gradle').resolve(), cache.resolve())
+        self.assertEqual((self.home / '.gradle/gradle.properties').read_text(), 'org.gradle.parallel=true\n')
+
+    def test_existing_gradle_settings_are_never_replaced(self):
+        existing = self.home / '.gradle'
+        existing.mkdir()
+        settings = existing / 'gradle.properties'
+        settings.write_text('org.gradle.parallel=false\n')
+        with self.assertRaises(RuntimeError):
+            installer.persistent_gradle(self.home)
+        self.assertFalse(existing.is_symlink())
+        self.assertEqual(settings.read_text(), 'org.gradle.parallel=false\n')
+
+    def test_unrelated_gradle_symlink_is_preserved(self):
+        existing = self.home / '.gradle'
+        other = self.root / 'other-cache'
+        existing.symlink_to(other, target_is_directory=True)
+        with self.assertRaises(RuntimeError):
+            installer.persistent_gradle(self.home)
+        self.assertEqual(existing.readlink(), other)
+
 
 if __name__ == '__main__':
     unittest.main()

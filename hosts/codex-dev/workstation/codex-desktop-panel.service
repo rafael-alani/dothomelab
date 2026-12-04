@@ -7,6 +7,7 @@ PartOf=codex-desktop.service
 [Service]
 Environment=DISPLAY=:1
 Environment=XAUTHORITY=/workspace/config/desktop/Xauthority
+Environment=TZ=Europe/Amsterdam
 ExecStart=/usr/bin/tint2 -c /workspace/config/desktop/tint2.conf
 Restart=on-failure
 RestartSec=3
