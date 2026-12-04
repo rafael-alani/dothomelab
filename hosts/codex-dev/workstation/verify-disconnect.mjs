@@ -11,7 +11,7 @@ if (!['start', 'read'].includes(action) || !receiptPath) {
   throw new Error('Usage: node verify-disconnect.mjs start|read /absolute/receipt.json');
 }
 if (action === 'start' && existsSync(receiptPath)) throw new Error('Preserve the existing receipt');
-let ssh, socket, ws;
+let ssh, socket, ws, receipt;
 // The daemon control socket speaks WebSocket. Proxy bytes without inventing framing.
 const bridge = createServer(connection => {
   socket = connection;
@@ -23,7 +23,20 @@ const bridge = createServer(connection => {
   ssh.on('exit', () => socket.destroy());
   ssh.stdin.on('error', () => socket.destroy());
 });
-const deadline = setTimeout(() => { console.error('Acceptance client timed out'); cleanup(); process.exitCode = 1; }, 180000);
+// The provider can retry an idle WebSocket after five minutes before a command starts.
+const deadline = setTimeout(() => {
+  try {
+    if (receipt) {
+      receipt.disconnected_at = Date.now() / 1000;
+      receipt.disconnect_reason = 'client_timeout';
+      writeFileSync(receiptPath, JSON.stringify(receipt, null, 2) + '\n');
+    }
+  } finally {
+    console.error('Acceptance client timed out');
+    cleanup();
+    process.exitCode = 1;
+  }
+}, action === 'start' ? 420000 : 180000);
 function cleanup() {
   clearTimeout(deadline);
   ws?.close();
@@ -64,7 +77,9 @@ try {
   if (action === 'read') {
     const receipt = JSON.parse(readFileSync(receiptPath));
     const { thread } = await call('thread/read', { threadId: receipt.thread, includeTurns: true });
-    console.log(JSON.stringify({ thread: thread.id, status: thread.status, turns: thread.turns.map(t => ({
+    console.log(JSON.stringify({ thread: thread.id, status: thread.status,
+      disconnected_at: receipt.disconnected_at ?? null, disconnect_reason: receipt.disconnect_reason ?? null,
+      turns: thread.turns.map(t => ({
       status: t.status, error: t.error, messages: t.items.filter(i => i.type === 'agentMessage').map(i => i.text)
     })) }, null, 2));
   } else {
@@ -83,12 +98,13 @@ in this directory with the observed title and page text, browser screenshot path
 hostname, and completed_at from time.time(). Report any real failure; do not claim a check
 without doing it. Keep browser profiles and existing tabs intact. This is the entire task.`;
     const { turn } = await call('turn/start', { threadId: thread.id, input: [{ type: 'text', text: prompt }] });
-    const receipt = { thread: thread.id, turn: turn.id, workspace, submitted_at: Date.now() / 1000 };
+    receipt = { thread: thread.id, turn: turn.id, workspace, submitted_at: Date.now() / 1000 };
     writeFileSync(receiptPath, JSON.stringify(receipt, null, 2) + '\n', { flag: 'wx' });
     while (true) {
       const event = await receive();
       if (event.method === 'item/started' && event.params.item.type === 'commandExecution') {
         receipt.disconnected_at = Date.now() / 1000;
+        receipt.disconnect_reason = 'command_started';
         writeFileSync(receiptPath, JSON.stringify(receipt, null, 2) + '\n');
         console.log(JSON.stringify(receipt, null, 2));
         break;
