@@ -32,12 +32,12 @@ remains pending. A local isolated restore matched all 95 table counts, checksums
 and roles. The original stack restarted healthy, and the single PVE backup
 prehook is installed and ran successfully. A later guest-agent transport hang was repaired without a restart during
 [SSD cleanup and the 200 GiB root expansion](evidence/2026-12-05-ssd-cleanup.md).
-The new backup hook remains disabled. Automatic approval review rejected the
-prepared helper installation, scoped development-database dump and hook
-re-enablement; explicit approval for that exact repair is pending. The reviewed
-readiness fix `1fde258` remains staged, with `44e284c` installed. Fresh automatic
-database dumps stay paused until the repair succeeds and the hook is re-enabled.
-The next scheduled PBS capture of these database dumps has not happened; a
+After explicit user approval, the reviewed helper fix `1fde258` was installed,
+one scoped development-database dump passed SHA verification with all 95 source
+table counts/checksums agreeing before and after the dump,
+and only the VM116 backup hook was re-enabled. Previous helper/dump recovery
+copies remain; the application and database stayed healthy without restarting.
+The next scheduled PBS capture of the new database dump has not happened; a
 database restore from PBS remains unproven.
 
 Verified **2026-12-03**: [Independent Codex workstation](evidence/2026-12-03-codex-workstation.md)

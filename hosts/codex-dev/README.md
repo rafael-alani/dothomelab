@@ -657,21 +657,28 @@ workstation step. To undo enrollment, remove the executable bit from only this
 hook while retaining the file, helper and recovery data. New dumps are not in
 PBS until a later scheduled backup actually captures them.
 
-The installed guest helper and PVE hook are from
+The initial guest helper and PVE hook were from
 `44e284cd2b3b859dee5fe534ecf9e944487a6769`. On December 5, an isolated restore
 matched all 95 table counts, checksums and retained fixture identities. The
 original database restarted with unchanged contents, and teacher login/course
 navigation then passed in VM Chromium through `127.0.0.1:18084`. The single
 installed hook also completed successfully; no fleet backup was started.
 A later guest-agent channel failure required temporarily disabling only this
-new hook (mode0644) to preserve existing fleet backups. Fresh automatic database
-dumps are currently paused. The restore-readiness fix `1fde258` is published and
-staged on the VM. Guest-agent access has since recovered without a service
-restart, but the reviewed helper installation, single-hook dump check and
-re-enrollment still await explicit authorization. The installed helper remains
-`44e284c` and the hook remains mode0644. Follow the
-[repair checkpoint](../../docs/evidence/2026-12-05-persistent-dev-pc.md#guest-agent-channel-fault-and-backup-rollback)
-before re-enabling it; do not reboot the VM or change privileges implicitly.
+new hook to preserve existing fleet backups. After channel recovery without a
+service restart and explicit repair approval, the restore-readiness fix
+`1fde2584c93146a99858bacf1729d1a34be298c5` was installed with its revision marker;
+the old helper and marker remain in the root-owned
+`/usr/local/lib/codex-dev/retained-before-1fde258-20261205` directory.
+The read-only identity plan and single disabled-hook test passed: the new dump's
+SHA-256 matched its receipt, and source counts/checksums agreed before and after
+the dump for all 95 tables. The previous dump remains retained and verified.
+Only `80-codex-dev-database` was then re-enabled as mode0755; the eight other
+hooks and application/database IDs, start times and health remained unchanged.
+The PVE hook itself remains the reviewed `44e284c` file. No application restart,
+fleet backup or additional restore test ran. Automatic logical-dump enrollment
+is restored; capture of this new dump by scheduled PBS remains unverified.
+The private repair receipt is on PVE at
+`/root/vm116-backup-repair-20261205/result.json`.
 Receipts and retained paths are in the [acceptance record](../../docs/evidence/2026-12-05-persistent-dev-pc.md#development-database-recovery-and-restart).
 
 ## Recovery limits

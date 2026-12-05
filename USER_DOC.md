@@ -648,10 +648,10 @@ App start/stop remains an operator-root task even if the pending direct Docker
 access for `codex` is approved; agent-owned Docker lifecycle remains pending.
 A local isolated restore matched all 95 table counts, checksums and roles. The original stack restarted
 healthy, and the single PVE backup prehook ran successfully. A subsequent
-guest-agent channel fault was repaired without a restart. Only this new hook
-remains disabled while its prepared helper update, scoped database backup and
-re-enablement await explicit approval after automatic review rejected the action.
-Fresh automatic database dumps are paused until the repair succeeds. VM116 now has
+guest-agent channel fault was repaired without a restart. After your explicit
+approval, the reviewed helper update and a fresh scoped database backup passed;
+its scheduled backup hook is enabled again. The old helper and previous dump
+remain available, and no application restart was needed. VM116 now has
 a 200 GiB SSD-backed root disk, with about 176 GiB free after the online expansion.
 Its root and durable workspace share the SSD pool; their free space is not additive.
 See the [storage and cleanup evidence](docs/evidence/2026-12-05-ssd-cleanup.md).

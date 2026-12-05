@@ -253,21 +253,45 @@ reservation for the entire thin disk. Compile, documentation and diff checks
 passed, with an independent review finding no actionable issue.
 
 Guest management recovery made the previously staged database-helper repair
-possible, but **it has not run**. Automatic approval review rejected the prepared
+possible. Automatic approval review initially rejected the prepared
 installation of `1fde258`, one scoped Skill Circuits development-database logical
 dump, and re-enablement of only `80-codex-dev-database`, requiring explicit user
-approval for those effects. A question naming that exact action is pending.
+approval for those effects. The user subsequently approved that exact action.
 The rejection happened before SSH process creation or lock acquisition; no
-workaround was attempted. Fresh readback confirms installed helper `44e284c`,
+workaround was attempted. Readback immediately after the rejection confirmed
+installed helper `44e284c`,
 hook mode0644 and absence of either proposed repair receipt/rollback directory.
 The reviewed one-shot payload remains private on the Mac at
 `/private/tmp/vm116-acceptance-20261205/repair-backup-helper-20261205.py`, SHA-256
 `cfe7022e899ae855eea5253971f7e45de0f23633436ef86ae25ed1947df80b9a`.
-It preserves the old helper and prior dump, checks the single disabled hook,
-and enables it only after verification; failures leave it disabled. It starts
-no fleet backup and restarts no application. Fresh automatic database dumps
-remain paused; a future scheduled PBS capture and database restore from PBS
-remain separate acceptance work.
+After that approval, the same payload ran once and passed at **16:26 CET**.
+The installed helper/marker now identify `1fde258`; helper SHA-256 is
+`312c75d6d360693436e9553c48102abc05e6e89bf9ea84af56e82996ea8dd896`.
+The former helper/marker remain in the root-only guest directory
+`/usr/local/lib/codex-dev/retained-before-1fde258-20261205`.
+
+The still-disabled single hook created
+`/workspace/development/skill-circuits/mac-36d5-core-918e/backups/backup-20261205152620-e4e93683`:
+a 224,959-byte dump, SHA-256
+`b8e80e49ea6f01a7a0a762c6cd8d680c33f21c082156d577aacd0cf5bc2203b9`,
+with all 95 source table counts and 95 checksums across `labracore` and `skills`
+agreeing before and after the dump. These source fingerprints agreed at both
+capture boundaries, and the SHA-256 verifies the retained dump bytes; this was
+not a new import/restore test of that dump.
+The preceding `backup-20261205013908-aa5fc5d5` also retained its verified hash
+`8b996f4119a6318cc140db18779937542e7f1cc09dbe1647d885e0dcc07e7945`.
+Both application containers kept identical IDs/start times and healthy status;
+application HTTP returned 200. Only then was `80-codex-dev-database` changed to
+mode0755; the eight other hooks' hashes/modes were unchanged. All operation locks
+were released before image cleanup resumed.
+
+PVE receipt `/root/vm116-backup-repair-20261205/result.json` has SHA-256
+`0717c8a0ddeb7f1eab6fd4e72d65961cf4850334db4d31c35eea52e913244efb`.
+No fleet backup, application restart or new restore trial ran. The scheduled
+hook is enabled again; a future scheduled PBS capture and database restore from
+PBS remain separate acceptance work. Keep the retained helper/dump for rollback
+until a reviewed retirement; disable only this hook before restoring its old
+helper if that rollback becomes necessary.
 
 ## Storyteller health drift
 

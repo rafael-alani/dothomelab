@@ -9,9 +9,10 @@ was stale at `963f6ac`. Existing canonical/workstation branches were preserved.
 Later on December 5, [SSD cleanup and the root expansion](2026-12-05-ssd-cleanup.md#vm116-guest-management-and-root-capacity)
 restored guest-agent management without restarting services and grew VM116 to
 200 GiB. That follow-up supersedes the management fault and 24 GiB capacity
-below. The prepared backup-helper repair still awaits explicit approval after
-automatic review rejected its installation, scoped dump and hook re-enablement.
-Earlier failed checks and their receipts remain historical evidence.
+below. After an initial automatic-review rejection and the user's explicit
+approval, that follow-up installed the reviewed backup-helper fix, verified one
+scoped dump and re-enabled only VM116's hook. Earlier failed checks and their
+receipts remain historical evidence.
 
 ## Acceptance checklist
 
