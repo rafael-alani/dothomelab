@@ -102,6 +102,9 @@ systemctl enable --now qemu-guest-agent
                      'docker.io', 'docker-cli', 'docker-compose'],
         'write_files': [
             {'path': '/usr/local/sbin/install-branchline-node', 'permissions': '0755', 'content': node_installer},
+            {'path': '/usr/local/lib/codex-dev/skill-circuits-backup.py', 'permissions': '0755',
+             'owner': 'root:root', 'content': (Path(__file__).resolve().parent /
+                 'workflows/skill-circuits/backup.py').read_text()},
             {'path': '/usr/local/sbin/codex-dev-setup', 'permissions': '0755', 'content': setup}],
         'runcmd': [['bash', '/usr/local/sbin/codex-dev-setup']],
     }
@@ -129,6 +132,7 @@ systemctl enable --now qemu-guest-agent
         '--cicustom', 'user=local:snippets/codex-dev-user.yaml', '--virtiofs0', 'dirid=codex-workspace,cache=auto')
     run('qm', 'start', VMID)
     print('Created VM116. Verify cloud-init, pin its SSH host key through the guest agent, then authenticate Codex.')
+    print('After the database recovery check, enroll its optional PVE backup hook as described in the VM116 runbook.')
 
 
 if __name__ == '__main__':

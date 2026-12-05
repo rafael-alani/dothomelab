@@ -56,7 +56,12 @@ The daily systemd timer:
 6. destroys only its own temporary ZFS snapshot.
 
 Database migrations can add logical dump scripts to `backup-pre.d` and cleanup
-scripts to `backup-post.d`; neither directory contained a hook during the
+scripts to `backup-post.d`. VM116's optional
+[`80-codex-dev-database` hook](../../hosts/codex-dev/README.md#skill-circuits-database-recovery)
+creates a private logical copy of its named Skill Circuits development database;
+the VM is not included in LXC freezing. Its enrollment and isolated restore
+acceptance are separate from the five-LXC bootstrap. Neither hook directory
+contained a hook during the
 initial 2026-07-24 audit. The declared Paperless deployment installs
 `20-paperless-database`, which creates portable `latest` and `previous`
 PostgreSQL dumps before every snapshot. The declared SnapOtter deployment

@@ -533,6 +533,58 @@ bounds the unchanged test suite. Set `USE_DOCKER=false`, `HEADLESS=true`,
 `:end_to_end:test` against this environment. A test pass or source-file PBS
 restore does not establish a MySQL restore; retain that recovery limitation.
 
+## Skill Circuits database recovery
+
+The maintained `workflows/skill-circuits/backup.py` operates only the named
+`mac-36d5-core-918e` development environment and its `labracore`/`skills` schemas.
+Install the reviewed file as root-owned mode 0755 at
+`/usr/local/lib/codex-dev/skill-circuits-backup.py` in VM116; its parent must be
+root-owned and not writable by other users. Fresh cloud-init embeds this file.
+It imports no workspace code. Through PVE's guest agent, inspect its read-only
+plan before creating a logical recovery copy:
+
+```bash
+qm guest exec 116 -- python3 -I /usr/local/lib/codex-dev/skill-circuits-backup.py plan
+qm guest exec 116 --timeout 900 -- python3 -I /usr/local/lib/codex-dev/skill-circuits-backup.py backup
+```
+
+The helper validates the local daemon, container identity, pinned MySQL image
+and exact canonical mounts. It creates a new private `backups/backup-*` directory
+and a transactional dump. Before/after row counts, table checksums and retained
+fixture identities must agree; a failed check leaves the previous `latest.json`
+pointer intact. Concurrent writes can make this conservative check fail; it
+does not freeze the live database. Credentials stay inside the container and
+private recovery files; never print the SQL or private log.
+
+For an isolated restore trial, finish active tests and use the maintained
+development helper's `stop` action to stop this app, database and proxy. Run
+`restore-test` with an explicit successful `--backup` directory and a new
+`--directory` directly below this environment's `restore-tests/`. It starts the
+same MySQL image on a new internal network with no published ports, one CPU,
+768 MiB and no extra swap. It compares all table counts/checksums and recorded
+fixture identities. A successful check removes only its stopped test container
+and private network; restored data, dump and receipts remain. Failures retain
+the stopped test runtime for diagnosis. Restart the original environment with
+its maintained `start` action and verify the application UI. This does not
+replace the live database or establish full VM/account/browser recovery.
+
+After the guest helper and restore trial pass, explicitly enroll the optional
+PVE pre-snapshot hook in an already configured backup installation:
+
+```bash
+install -m 0755 backup/pbs/codex-dev-database-backup.py /etc/dothomelab/backup-pre.d/80-codex-dev-database
+```
+
+Verify the single hook independently; do not trigger a fleet backup merely to
+test enrollment. It invokes only the fixed root-owned guest helper and never
+relays arbitrary guest output into the backup journal. Absent/stopped VM or
+development database uses retained dumps/cold filesystem coverage, with an
+explicit skip; an unhealthy or mismatched running database fails the hook.
+Core bootstrap still rebuilds only its five LXCs; VM116 enrollment is an explicit
+workstation step. To undo enrollment, remove the executable bit from only this
+hook while retaining the file, helper and recovery data. New dumps are not in
+PBS until a later scheduled backup actually captures them.
+
 ## Recovery limits
 
 The workspace lies under canonical appdata and is in the scheduled encrypted
