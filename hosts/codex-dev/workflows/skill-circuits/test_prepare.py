@@ -1,10 +1,11 @@
 import importlib.util
 import json
+import os
 from pathlib import Path
 import subprocess
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 spec = importlib.util.spec_from_file_location('vm_skills', Path(__file__).with_name('prepare.py'))
 workflow = importlib.util.module_from_spec(spec)
@@ -232,18 +233,26 @@ class WorkflowTests(unittest.TestCase):
         state = {'project': 'vm116-skills-one', 'current': 'build-one'}
         with patch.object(workflow, 'running_projects', return_value=set()), \
              patch.object(workflow, 'check_runtime_contract'), \
+             patch.object(workflow.proxy, 'start') as proxy_start, \
              patch.object(workflow.subprocess, 'run', side_effect=subprocess.CalledProcessError(1, 'config')) as run:
             with self.assertRaises(subprocess.CalledProcessError):
                 workflow.operate('start', directory, state)
             self.assertEqual(run.call_count, 1)
             self.assertEqual(run.call_args.args[0][-2:], ['config', '--quiet'])
+            proxy_start.assert_not_called()
         with patch.object(workflow, 'running_projects', return_value=set()), \
-             patch.object(workflow, 'check_runtime_contract'), \
+             patch.object(workflow, 'check_runtime_contract', return_value='owned:image'), \
+             patch.object(workflow.proxy, 'start') as proxy_start, \
              patch.object(workflow.subprocess, 'run') as run:
+            calls = Mock()
+            calls.attach_mock(run, 'compose')
+            calls.attach_mock(proxy_start, 'proxy')
             workflow.operate('start', directory, state)
             self.assertEqual(run.call_args_list[0].args[0][-2:], ['config', '--quiet'])
             self.assertIn('--no-build', run.call_args_list[1].args[0])
             self.assertEqual(run.call_args_list[1].args[0][-2:], ['database', 'skills'])
+            self.assertEqual([call[0] for call in calls.mock_calls], ['compose', 'compose', 'proxy'])
+            proxy_start.assert_called_once_with(directory, state['project'], 'owned:image')
 
     def test_start_rejects_changed_base_compose_and_generated_policy(self):
         directory = self.root / 'development/skill-circuits/one'
@@ -276,14 +285,147 @@ class WorkflowTests(unittest.TestCase):
     def test_stop_only_stops_this_compose_project_and_preserves_files(self):
         directory = self.root / 'development/skill-circuits/one'
         (directory / 'builds/build-one').mkdir(parents=True)
-        with patch.object(workflow.subprocess, 'run') as run:
+        with patch.object(workflow.proxy, 'stop') as proxy_stop, patch.object(workflow.subprocess, 'run') as run:
+            calls = Mock()
+            calls.attach_mock(proxy_stop, 'proxy')
+            calls.attach_mock(run, 'compose')
             workflow.operate('stop', directory, {'project': 'vm116-skills-one', 'current': 'build-one'})
+            self.assertEqual([call[0] for call in calls.mock_calls], ['proxy', 'compose'])
         command = run.call_args.args[0]
         self.assertEqual(command[-3:], ['stop', 'skills', 'database'])
         self.assertIn('vm116-skills-one', command)
         self.assertEqual(command[:3], list(workflow.DOCKER))
         self.assertNotIn('down', command)
         self.assertTrue((directory / 'builds/build-one').exists())
+
+    def test_foreign_proxy_refusal_preserves_app(self):
+        directory = self.root / 'development/skill-circuits/one'
+        with patch.object(workflow.proxy, 'stop', side_effect=ValueError('foreign proxy')), \
+             patch.object(workflow.subprocess, 'run') as run:
+            with self.assertRaisesRegex(ValueError, 'foreign proxy'):
+                workflow.operate('stop', directory, {'project': 'vm116-skills-one', 'current': 'build-one'})
+            run.assert_not_called()
+
+
+class ProxyTests(unittest.TestCase):
+    def test_units_are_loopback_only_and_run_no_privileged_script(self):
+        units = workflow.proxy.unit_contents('vm116-skills-one', '172.18.0.3')
+        socket_text, service = units.values()
+        self.assertIn('ListenStream=127.0.0.1:18084', socket_text)
+        self.assertIn('systemd-socket-proxyd 172.18.0.3:8084', service)
+        for setting in ['DynamicUser=yes', 'NoNewPrivileges=yes', 'ProtectSystem=strict',
+                        'ProtectHome=yes', 'PrivateTmp=yes', 'MemoryMax=32M', 'MemorySwapMax=0', 'TasksMax=16']:
+            self.assertIn(setting, service)
+        self.assertNotIn('python', service)
+        self.assertNotIn('docker', service)
+
+    def test_rejects_malformed_or_noncontainer_addresses(self):
+        for value in ['172.18.0.3\nExecStart=/bin/sh', '::1', '127.0.0.1', '0.0.0.0', '8.8.8.8', '169.254.1.1']:
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                workflow.proxy.unit_contents('vm116-skills-one', value)
+
+    def test_actual_target_requires_owned_healthy_image_and_internal_ipv4(self):
+        project = 'vm116-skills-one'
+        image = 'branchline-skills:vm116-skills-one-0123abcd'
+        networks = {project + '_default': {'IPAddress': '172.18.0.3', 'GlobalIPv6Address': ''}}
+        ports = {'8084/tcp': [{'HostIp': '127.0.0.1', 'HostPort': '18084'}]}
+        details = [image, 'sha256:fixture', True, 'healthy', networks, ports, {}, project, 'skills', 'app']
+        def replies(item, internal=True):
+            return ['container-id', json.dumps(item), 'sha256:fixture', json.dumps([internal, 'bridge', [{'Subnet':'172.18.0.0/16'}]])]
+        with patch.object(workflow.proxy, 'command', side_effect=replies(details)):
+            self.assertEqual(workflow.proxy.inspect_target(project, image)['address'], '172.18.0.3')
+        for index, value in [(0, 'foreign:image'), (3, 'unhealthy'), (6, ports), (7, 'other-project')]:
+            changed = details.copy()
+            changed[index] = value
+            with self.subTest(index=index), patch.object(workflow.proxy, 'command', side_effect=replies(changed)):
+                with self.assertRaises(ValueError):
+                    workflow.proxy.inspect_target(project, image)
+        with patch.object(workflow.proxy, 'command', side_effect=replies(details, False)):
+            with self.assertRaisesRegex(ValueError, 'internal bridge'):
+                workflow.proxy.inspect_target(project, image)
+
+    def test_foreign_unit_is_never_replaced_or_stopped(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            units, state = root / 'units', root / 'state'
+            units.mkdir(); state.mkdir(mode=0o700)
+            name = workflow.proxy.unit_names('vm116-skills-one')[0]
+            foreign = units / name
+            foreign.write_text('foreign unit\n')
+            with patch.object(workflow.proxy, 'UNIT_DIR', units), patch.object(workflow.proxy, 'STATE_DIR', state), \
+                 patch.object(workflow.proxy, 'OWNER_UID', os.geteuid()), \
+                 patch.object(workflow.proxy, 'unit_metadata', return_value={'LoadState':'loaded', 'FragmentPath':str(foreign), 'DropInPaths':''}), \
+                 patch.object(workflow.proxy.subprocess, 'run') as run:
+                with self.assertRaisesRegex(ValueError, 'foreign proxy unit'):
+                    workflow.proxy.stop('vm116-skills-one')
+                run.assert_not_called()
+                self.assertEqual(foreign.read_text(), 'foreign unit\n')
+
+    def test_foreign_listener_is_refused_before_unit_writes(self):
+        with patch.object(workflow.proxy.socket, 'socket') as sock:
+            sock.return_value.__enter__.return_value.bind.side_effect = OSError('in use')
+            with self.assertRaisesRegex(ValueError, 'existing listener'):
+                workflow.proxy.port_available()
+        with tempfile.TemporaryDirectory() as tmp:
+            binary = Path(tmp) / 'proxy'
+            binary.write_text('fixture'); binary.chmod(0o755)
+            with patch.object(workflow.proxy, 'PROXY_BINARY', binary), \
+                 patch.object(workflow.proxy, 'require_root'), \
+                 patch.object(workflow.proxy, 'inspect_target', return_value={'address':'172.18.0.3'}), \
+                 patch.object(workflow.proxy, 'owned_state', return_value=None), \
+                 patch.object(workflow.proxy.subprocess, 'run', return_value=Mock(returncode=1)), \
+                 patch.object(workflow.proxy, 'port_available', side_effect=ValueError('existing listener')), \
+                 patch.object(workflow.proxy, 'atomic_write') as write:
+                with self.assertRaisesRegex(ValueError, 'existing listener'):
+                    workflow.proxy.start(Path('/fixture'), 'vm116-skills-one', 'owned:image')
+                write.assert_not_called()
+
+    def test_stop_only_disables_owned_proxy_units(self):
+        project = 'vm116-skills-one'
+        names = workflow.proxy.unit_names(project)
+        with patch.object(workflow.proxy, 'require_root'), \
+             patch.object(workflow.proxy, 'owned_state', return_value={'project':project}), \
+             patch.object(workflow.proxy, 'atomic_write'), \
+             patch.object(workflow.proxy.subprocess, 'run') as run:
+            workflow.proxy.stop(project)
+        self.assertEqual([call.args[0] for call in run.call_args_list], [
+            ['systemctl', 'disable', '--now', names[0]], ['systemctl', 'stop', names[1]]])
+
+    def test_owned_refresh_retains_previous_units_and_target(self):
+        proxy = workflow.proxy
+        project = 'vm116-skills-one'
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            units, state = root / 'units', root / 'state'
+            units.mkdir(); state.mkdir(mode=0o700)
+            binary = root / 'socket-proxyd'
+            binary.write_text('fixture'); binary.chmod(0o755)
+            target = {'address':'172.18.0.3', 'image':'owned:image'}
+            def metadata(name):
+                path = units / name
+                return {'LoadState':'loaded' if path.exists() else 'not-found',
+                        'FragmentPath':str(path) if path.exists() else '', 'DropInPaths':''}
+            with patch.object(proxy, 'UNIT_DIR', units), patch.object(proxy, 'STATE_DIR', state), \
+                 patch.object(proxy, 'OWNER_UID', os.geteuid()), patch.object(proxy, 'PROXY_BINARY', binary), \
+                 patch.object(proxy, 'inspect_target', side_effect=lambda *args: dict(target)), \
+                 patch.object(proxy, 'unit_metadata', side_effect=metadata), \
+                 patch.object(proxy, 'port_available') as available, \
+                 patch.object(proxy.subprocess, 'run', return_value=Mock(returncode=1)) as run:
+                proxy.start(root, project, 'owned:image')
+                saved = json.loads((state / (project + '.json')).read_text())
+                target['address'] = '172.18.0.4'
+                run.return_value.returncode = 0
+                proxy.start(root, project, 'owned:image')
+                self.assertEqual(available.call_count, 1)
+            backups = list(state.glob(project + '.before-*.json'))
+            self.assertEqual(len(backups), 1)
+            self.assertEqual(json.loads(backups[0].read_text()), saved)
+            current = json.loads((state / (project + '.json')).read_text())
+            self.assertEqual(current['target']['address'], '172.18.0.4')
+            for name in proxy.unit_names(project):
+                self.assertEqual((units / name).read_text(), current['units'][name])
+                self.assertEqual((units / name).stat().st_mode & 0o777, 0o644)
+            self.assertEqual((state / (project + '.json')).stat().st_mode & 0o777, 0o600)
 
 
 if __name__ == '__main__':

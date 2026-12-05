@@ -485,7 +485,8 @@ pending. Do not substitute socket permissions or another privilege path.
 Measured PVE RAM and SSD headroom are tight. Build serially before starting
 the app/database, use explicit development-only storage/credentials, and measure
 each phase. The exact upstream Core source and dependency graphs are retained;
-application build and full E2E acceptance are still in progress. Keep the existing
+application build and teacher login/course UI passed; full E2E acceptance is
+still in progress. Keep the existing
 Branchline worker and production services unchanged. Reclaiming other workloads
 or adding RAM is not part of this workstation change.
 
@@ -502,12 +503,27 @@ versions must match the reviewed manifest. No application source is rewritten.
 `build` runs serial one-CPU/1.25-GiB containers, pins builder/database images,
 and refuses to run alongside this application. `start` rechecks the generated
 deployment policy and validates Compose quietly before starting the private
-network. Only VM loopback port 18084 is published; the database has no published
+network. Only VM loopback port 18084 is exposed; the database has no published
 port. The two app JVMs share a 1792-MiB container with 384-MiB heaps; MySQL is
 limited to 768 MiB. `status` reports the scoped environment; `stop` stops only
 its two containers and preserves database, seed, credentials and build history.
 There is no reset, volume deletion or pruning command. Root-operated use is
 the current path while direct Docker access awaits approval.
+
+Docker 26 does not activate published ports on this internal network. After
+the app is healthy, `start` therefore creates an owned systemd socket at
+`127.0.0.1:18084` and an unprivileged `systemd-socket-proxyd` service targeting
+the verified container address. The socket is enabled across boots; `start`
+refreshes its target after container recreation, and `stop` disables it before
+stopping the app. Use these helpers when recreating or stopping this environment.
+The proxy runs no workspace script or Docker command at boot and grants no
+Docker access to `codex`. Its maintained start/stop lifecycle requires operator
+root even if Docker-group access is later approved; agent-owned lifecycle
+acceptance remains separate. Existing listeners, unrelated units, changed unit
+contents, and conflicting effective Docker port mappings are refused.
+Its root-owned state and prior configurations live in
+`/var/lib/dothomelab/skill-circuits-proxy`; regenerate them with `start` after
+guest-root recovery. The application and database retain their internal network.
 
 The exact Core input export and Gradle dependency resolver are maintained beside
 the helper. `e2e.init.gradle` installs only the matching managed Chromium and

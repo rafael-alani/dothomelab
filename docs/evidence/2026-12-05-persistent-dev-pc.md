@@ -17,7 +17,7 @@ was stale at `963f6ac`. Existing canonical/workstation branches were preserved.
 | Client disconnect | Fresh timeout-survival and intentional command-start disconnect both passed; exact receipts and limits below |
 | Physical laptop sleep | User chose to leave this human step pending; transport disconnect does not establish sleep/wake behavior |
 | Mac → VM → Mac with edits | Isolated SFTP source-copy round trip passed, including a VM edit and destination-collision refusal; native chat/Git handoff remains blocked and its existing target has unrelated Git history |
-| Actual development workflows | Skill Circuits root H2 suites: 117 passed on existing Branchline checkout and 61 passed on the actual Mac branch; its local welcome page rendered, but the test-profile login link returned 404; LinkedIn Connect: 31 passed and clean lint; logged-in application, E2E and migration acceptance remain open |
+| Actual development workflows | Skill Circuits root H2 suites: 117 passed on existing Branchline checkout and 61 passed on the actual Mac branch; exact-source Docker build and teacher login/course UI passed using a private container address; stable localhost access and four active E2E tests remain in progress. LinkedIn Connect: 31 passed and clean lint; external account acceptance remains open |
 | Skills / integrations | All seventeen installed portable skills discovered enabled with zero errors; a fresh remote task used `ponytail-review` successfully; existing scoped Branchline status read passed; native account integrations pending |
 | Home / away access | Home SSH works; existing Proxmox Tailscale subnet route is the chosen away path; no VM Tailscale installation or public exposure needed; off-LAN acceptance pending |
 | Durable state / recovery | `/workspace` is canonical virtiofs appdata; two non-secret source files restored from verified scheduled PBS snapshot with matching bytes and metadata; no VM/account/browser recovery claim |
@@ -296,15 +296,65 @@ no dependency version was substituted. Both bounded resolver units completed
 and the Skills checkout remained clean. Receipts remain beside the manifest.
 This establishes build inputs, not application runtime or E2E acceptance.
 
+The subsequent exact-source build completed at 01:07 UTC using development
+helper release `687760a66dfcc25ac90dd370f4811613edcb28fb`. Its retained generation
+is `/workspace/development/skill-circuits/mac-36d5-core-918e/builds/build-20261205010338-812a7ede`;
+Skills image `branchline-skills:vm116-skills-mac-36d5-core-918e-3b67fe8b`
+has image ID prefix `bab23d3829c7`. The original checkout remained clean at
+`36d5ac3e`. Build receipt:
+`/workspace/verification/skill-circuits-build-20261205/monitor-summary.json`.
+Sampled compiler containers enforced 1280 MiB, no extra swap, one CPU,
+256 PIDs, dropped capabilities, no new privileges and no compilation network.
+Classic Docker image RUN steps enforced the same CPU/memory/swap bounds but
+used default capabilities, bridge networking and no explicit PID limit; compiler
+hardening must not be attributed to those image steps. Sampled root free space
+never fell below 10.316 GiB, VM available RAM 4.587 GiB, or PVE available RAM
+5.954 GiB. Sampling does not establish unsampled peaks.
+
+The isolated database and application then became healthy with no restarts or
+OOM events. Actual app/database limits matched 1792/768 MiB, CPU 2/1 and no
+extra swap. Browser acceptance caught a separate access failure: Docker 26.1.5
+retained the requested `127.0.0.1:18084` binding in HostConfig but installed no
+effective port mapping on its internal-only bridge. Host loopback refused the
+connection while host-to-container `172.18.0.3:8084` and container-local HTTP
+both returned 200. This matches the installed-version
+[Moby internal-network behavior](https://github.com/moby/moby/blob/v26.1.5/libnetwork/endpoint.go#L573-L580).
+Network isolation is retained; a maintained loopback proxy is being prepared.
+
+Through noVNC, the actual VM Chromium opened the temporary private container
+address, followed the welcome page's login link, signed in with the committed
+teacher fixture, displayed **Reasoning and Logic / 2025/2026 Q1 / Editor**,
+opened `/page/editions/2`, and displayed its course configuration and unpublished
+visibility. It returned to My Courses. No fixture data was changed or password
+saved. Receipt: `/workspace/verification/skill-circuits-runtime-20261205/ui-teacher.json`.
+This supersedes the earlier H2 test-profile login 404 for this exact Docker
+environment; it does not yet prove the stable localhost route or the E2E suite.
+
 Playwright 1.62.0/Testcontainers 1.21.3 preparation then completed in 81 seconds
 in a separate one-CPU/1-GiB unit with zero OOM events. Managed Chromium and
 headless-shell 151.0.7922.34 (revision 1234) passed version and shared-library
 checks at `/workspace/cache/playwright`; no extra system packages were needed.
 The maintained E2E init script preserves test selection and bounds each test
 JVM to 256 MiB with one class per fork, disabling automatic browser downloads
-during tests. The selected branch has four active E2E tests; none has run at
-this checkpoint. Receipts are under
+during tests. The selected branch has four active E2E tests; none had run at
+that preparation checkpoint. Receipts are under
 `/workspace/verification/skill-circuits-e2e-prep-20261205/`.
+
+The first actual E2E run at 01:20–01:22 UTC completed all four unchanged tests
+against the private container address: teacher login/logout and editor/student
+mode passed; checkpoint navigation and the visibility test's initial login
+timed out at the source's 1500-ms default. The latter resolved and clicked its
+login link before timing out on navigation. No test was skipped. The runner
+hit its 1-GiB limit with 147,359 reclaim-limit events and zero OOM/OOM-kill
+events; peak accounting was 1,074,376,704 bytes. This supports a resource/timing
+hypothesis, not proof that all failures share that cause. Its unit terminated
+and owned runner processes were gone; source remained clean. Retained receipt,
+fresh XML, HTML report and logs:
+`/workspace/verification/skill-circuits-e2e-20261205/`.
+The failed checkpoint test may have retained a new fixture submodule; its later
+skill/task/checkpoint creation was not reached. A fresh run is being prepared
+with the framework's existing `DEFAULT_TIMEOUT=5000` environment override and
+a 1536-MiB runner, preserving all test assertions and the first run's evidence.
 
 Fresh capacity samples at 00:32–00:34 UTC showed 8.23–8.53 GiB available on
 PVE and 5.03–5.05 GiB in VM116, no memory pressure, and 12.68 GiB free root

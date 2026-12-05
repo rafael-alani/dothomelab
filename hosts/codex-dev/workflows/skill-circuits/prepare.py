@@ -37,6 +37,9 @@ ADAPTER = Path(__file__).resolve().parents[3] / 'staging/previews/labrador/prepa
 spec = importlib.util.spec_from_file_location('labrador_adapter', ADAPTER)
 adapter = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(adapter)
+proxy_spec = importlib.util.spec_from_file_location('skill_circuits_proxy', Path(__file__).with_name('proxy.py'))
+proxy = importlib.util.module_from_spec(proxy_spec)
+proxy_spec.loader.exec_module(proxy)
 
 
 def output(*args):
@@ -279,6 +282,7 @@ def check_runtime_contract(directory, state, generation):
     override = scoped(generation / 'compose.override.yaml', generation)
     if override.read_text() != vm_overlay(directory, source, image):
         raise ValueError('Generated Compose policy changed; retain it for review, do not start')
+    return image
 
 
 def build(directory, state):
@@ -329,13 +333,15 @@ def operate(action, directory, state):
         raise ValueError('Build the prepared environment first')
     command = compose(directory, state, directory / 'builds' / state['current'])
     if action == 'start':
-        check_runtime_contract(directory, state, directory / 'builds' / state['current'])
+        image = check_runtime_contract(directory, state, directory / 'builds' / state['current'])
         if running_projects() - {state['project']}:
             raise ValueError('Another VM116 Skill Circuits app already owns the bounded runtime capacity')
         subprocess.run([*command, 'config', '--quiet'], check=True)
         subprocess.run([*command, 'up', '--detach', '--no-build', '--pull', 'never',
                         '--wait', '--wait-timeout', '900', 'database', 'skills'], check=True)
+        proxy.start(directory, state['project'], image)
     elif action == 'stop':
+        proxy.stop(state['project'])
         subprocess.run([*command, 'stop', 'skills', 'database'], check=True)
     else:
         subprocess.run([*command, 'ps', '--all'], check=True)
