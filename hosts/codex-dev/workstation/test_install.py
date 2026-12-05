@@ -169,6 +169,41 @@ class DesktopControls(unittest.TestCase):
         self.assertEqual(existing.readlink(), other)
 
 
+class SvelteSupport(unittest.TestCase):
+    def test_existing_older_or_newer_extension_is_preserved(self):
+        for version in ('109.0.0', '110.3.4', '999.0.0'):
+            with self.subTest(version=version), \
+                 mock.patch.object(installer.subprocess, 'check_output',
+                                   return_value=f'other.extension@1.0\nSvelte.svelte-vscode@{version}\n'), \
+                 mock.patch.object(installer.subprocess, 'run') as run:
+                self.assertEqual(installer.svelte_support(), f'Svelte.svelte-vscode@{version}')
+                run.assert_not_called()
+
+    def test_absent_extension_uses_exact_version_and_durable_launcher(self):
+        with mock.patch.object(installer.subprocess, 'check_output',
+                               side_effect=['other.extension@1.0\n', 'svelte.svelte-vscode@110.3.4\n']), \
+             mock.patch.object(installer.subprocess, 'run') as run:
+            self.assertEqual(installer.svelte_support(), 'svelte.svelte-vscode@110.3.4')
+            run.assert_called_once_with(
+                ['/usr/local/bin/code', '--install-extension', 'svelte.svelte-vscode@110.3.4'],
+                check=True, stdin=subprocess.DEVNULL, timeout=180)
+
+    def test_failed_inventory_never_triggers_install(self):
+        with mock.patch.object(installer.subprocess, 'check_output',
+                               side_effect=subprocess.CalledProcessError(1, 'code')), \
+             mock.patch.object(installer.subprocess, 'run') as run:
+            with self.assertRaises(subprocess.CalledProcessError):
+                installer.svelte_support()
+            run.assert_not_called()
+
+    def test_successful_command_requires_exact_installed_version(self):
+        with mock.patch.object(installer.subprocess, 'check_output',
+                               side_effect=['', 'svelte.svelte-vscode@999.0.0\n']), \
+             mock.patch.object(installer.subprocess, 'run'):
+            with self.assertRaisesRegex(RuntimeError, 'did not report'):
+                installer.svelte_support()
+
+
 class EditorPackageLauncher(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()

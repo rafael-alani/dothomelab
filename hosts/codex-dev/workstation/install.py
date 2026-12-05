@@ -105,6 +105,26 @@ def persistent_gradle(home):
     link.symlink_to(target, target_is_directory=True)
 
 
+def svelte_support():
+    """Install the first-cohort language support; leave any user-selected version alone."""
+    code = '/usr/local/bin/code'
+    extension = 'svelte.svelte-vscode'
+    expected = extension + '@110.3.4'
+    listing = [code, '--list-extensions', '--show-versions']
+    installed = subprocess.check_output(listing, text=True, timeout=30).splitlines()
+    existing = next((line.strip() for line in installed
+                     if line.strip().partition('@')[0].lower() == extension), None)
+    if existing:
+        print(f'Preserving installed {existing}; this installer does not update extensions.')
+        return existing
+    subprocess.run([code, '--install-extension', expected], check=True,
+                   stdin=subprocess.DEVNULL, timeout=180)
+    installed = subprocess.check_output(listing, text=True, timeout=30).splitlines()
+    if expected not in [line.strip().lower() for line in installed]:
+        raise RuntimeError(f'VS Code did not report {expected}; inspect the retained extension state')
+    return expected
+
+
 def install(source):
     if os.getuid() != 1000 or not os.path.ismount(WORKSPACE):
         raise RuntimeError('Run as codex with the canonical /workspace mount present')
@@ -168,6 +188,7 @@ exec /usr/local/bin/node {accepted[0]} --cdp-endpoint http://127.0.0.1:9222 --ca
     subprocess.run(['systemctl', '--user', 'daemon-reload'], check=True)
     services = [p.name for p in source.glob('*.service')]
     subprocess.run(['systemctl', '--user', 'enable', '--now', *services], check=True)
+    svelte_support()
     print('Installed persistent desktop and browser MCP; existing profiles and agent state retained.')
 
 
