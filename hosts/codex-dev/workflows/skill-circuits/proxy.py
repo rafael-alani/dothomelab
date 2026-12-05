@@ -79,9 +79,9 @@ def inspect_target(project, expected_image):
         raise ValueError('Expected exactly one running Skills container')
     fields = ['.Config.Image', '.Image', '.State.Running', '.State.Health.Status',
               '.NetworkSettings.Networks', '.HostConfig.PortBindings', '.NetworkSettings.Ports',
-              'index .Config.Labels "com.docker.compose.project"',
-              'index .Config.Labels "com.docker.compose.service"',
-              'index .Config.Labels "io.vm116.skill-circuits.role"']
+              '(index .Config.Labels "com.docker.compose.project")',
+              '(index .Config.Labels "com.docker.compose.service")',
+              '(index .Config.Labels "io.vm116.skill-circuits.role")']
     template = '[' + ','.join('{{json ' + field + '}}' for field in fields) + ']'
     image, image_id, running, health, networks, requested_ports, effective_ports, owner, service, role = json.loads(
         command(*DOCKER, 'inspect', '--format', template, ids[0]))
