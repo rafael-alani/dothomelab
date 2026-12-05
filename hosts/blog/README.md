@@ -73,6 +73,54 @@ Native state:
   are removed after success. Git history and editorial inputs remain retained.
 - `/var/lib/dothomelab-blog-publisher`: native exporter dependencies on CT110.
 
+## Retire the legacy Docker blog copies
+
+On PVE, `scripts/archive-legacy-blog.py` plans by default. Its exact selections
+are `staging-builds` and `production-builds` (the old guest-root blog build
+trees), `staging-static`, and `staging-releases` / `production-releases` (only
+the corresponding old blog appdata subdirectories). It never selects native
+`/var/lib/dothomelab-blog`, editorial inputs, configuration, deploy keys, release
+metadata or another application. Both current and previous native sites, their
+Git object connectivity, serving pointer and HTTP health must pass first.
+
+```bash
+python3 scripts/archive-legacy-blog.py --target staging-builds
+# After reviewing that exact plan, repeat its selection with an unused archive path:
+python3 scripts/archive-legacy-blog.py --target staging-builds --apply \
+  --archive-dir /vault/shared/retention/ssd-cleanup-20261205/blog-reviewed-1
+```
+
+Repeat `--target` for other reviewed selections. Run one archive job at a time.
+Apply creates private uncompressed GNU tar archives on HDD, preserving numeric
+PVE ownership, hardlinks, safe internal symlinks, ACLs and extended attributes.
+It compares archive contents against the source, records SHA-256, syncs the
+archive, then rechecks source metadata fingerprints and live ownership under
+the existing build/deployment locks before removal. Changed sources, escaping
+symlinks, nested mounts, container references or live process consumers refuse
+cleanup. Long archival does not hold the native publication lock. A failure
+retains the archive and receipt; a deletion failure can leave a partial source,
+so inspect its recorded phase before retrying. Never prune these archives as
+part of ordinary build-cache cleanup.
+
+To inspect rollback, enter the selected target's private archive directory and
+restore into a **new empty** directory, never over a live tree:
+
+```bash
+sha256sum --check SHA256SUMS
+mkdir -m 0700 restore-inspection
+tar --extract --numeric-owner --same-owner --same-permissions --acls --xattrs \
+  --file source.tar --directory restore-inspection
+```
+
+The receipt records the original PVE path and guest identity. Keep the PVE UID
+mapping when returning a reviewed restored tree; guest-root archives are not
+intended for extraction directly inside an unprivileged guest. The full archive
+comparison verifies the retained copy; it does not prove a live application
+rollback. `/vault/shared` is outside appdata PBS, and this retained copy is on
+the same host, not an off-host backup. Test with
+`python3 scripts/test_archive_legacy_blog.py`; its GNU-tar round trip requires
+the declared Linux runtime.
+
 Read `journalctl -u dothomelab-blog-publisher` on CT110 and
 `journalctl -u dothomelab-blog-publish` on PVE for export/build timings. A failed
 export/build leaves the last served files; correcting the source triggers another
