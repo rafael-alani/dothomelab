@@ -483,7 +483,34 @@ scope and was not started or changed. That sample is not comparable to the
 pre-reboot 5–7 GiB headroom. Resolve the host-reboot cause before treating this
 as dependable unattended service or running larger development stacks.
 
-## Rollback and limits
+## Publication and local retention
+
+Review branch `codex/persistent-dev-pc` was published and its remote revision
+verified, then retained at `/Users/rafael/Repos/dothomelab`. The deployed runtime
+is `76ed4eeb4e89c850d7fd7f882c61b44d17180aba`; later commits record evidence and
+operator instructions. Nothing was promoted to `main`.
+
+The original canonical revision is retained as local branch
+`codex/recovery-vm116-canonical-20261205` at
+`df5b09260504133e9a9e2994c165d8ab130e218c`. The canonical checkout was clean
+before switching; all fourteen needed ignored files retained matching bytes,
+ownership and modes in place. No private contents were copied into Git or task
+artifacts. To inspect the old source, use that recovery ref; preserve any new
+local work before switching the canonical checkout back to it.
+
+`/Users/rafael/.codex/worktrees/438a/dothomelab` remains an active detached task
+worktree while acceptance is open. The separate
+`/Users/rafael/.codex/worktrees/10ae/skill-circuits` and its disposable acceptance
+chat retain the native handoff fixture. Existing other chats/worktrees were not
+removed. Retire these two task-owned worktrees through Codex's archive lifecycle
+only after pending acceptance/fixture work is completed or explicitly abandoned.
+
+Verification of maintained changes passed fifteen workstation tests, eleven
+skill-sync tests, browser/client tests, Python compilation, shell/Node syntax,
+whitespace checks and the repository documentation check. Live evidence above
+is separate from these local implementation checks.
+
+## Rollback and remaining acceptance
 
 Workstation packages/configuration and scoped skill links changed; existing
 source, profile and account state was retained. Keep retained releases/config
