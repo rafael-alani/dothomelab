@@ -1,8 +1,9 @@
 # Project status
 
 Partially accepted **2026-12-05**: [Persistent remote development PC](evidence/2026-12-05-persistent-dev-pc.md)
-adds VS Code, files/terminal launchers, a labeled taskbar and seventeen portable
-personal skills to VM116. Actual remote editing, clipboard, resizing, file
+adds VS Code with persistent Svelte support, files/terminal launchers, a labeled
+taskbar and seventeen portable personal skills to VM116. Fresh remote skill
+discovery and explicit skill use passed. Actual remote editing, clipboard, resizing, file
 round-trip and a fresh intentional client-disconnect task plus same-chat
 continuation passed. Skill Circuits passed 61 tests on the copied Mac branch
 and 117 on its separate Branchline branch; LinkedIn Connect passed 31 and
@@ -13,10 +14,15 @@ journeys, off-LAN access and physical laptop sleep remain pending. The existing
 Branchline checkout has different history from the Mac source, and its stopped
 preview must not be confused with a ready preview of another revision. This is
 not complete Mac/VM parity or full workstation recovery. An unrequested PVE
-reboot interrupted the matching-source application UI check; VM116 and its
+reboot interrupted the initial matching-source application UI check; VM116 and its
 services restarted automatically, durable files/chat history remained, and
 Chromium tabs were restored through its recovery button. The reboot cause
-remains unknown, so unattended reliability is not accepted.
+remains unknown, so unattended reliability is not accepted. A subsequent bounded,
+network-isolated app check visibly rendered the actual Mac revision's welcome
+page, but its login link returned 404 under the test profile. The server was
+stopped; this does not establish the logged-in workflow. The retained Core
+fixture's inputs match the adapter, but its revision differs from upstream CI;
+its runtime compatibility and full E2E suite remain untested.
 
 Verified **2026-12-03**: [Independent Codex workstation](evidence/2026-12-03-codex-workstation.md)
 connects the desktop app to VM116 over SSH and adds persistent Firefox/Chromium

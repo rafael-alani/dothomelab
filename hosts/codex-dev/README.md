@@ -263,6 +263,16 @@ workspace contract. Both the taskbar and the root-owned `/usr/local/bin/code`
 wrapper select persistent editor data/extensions on appdata, including ordinary
 `code .` from a noninteractive SSH or agent shell. This does not depend on the
 Branchline client environment. Mousepad is available as a lightweight text editor.
+
+The workstation installer adds `svelte.svelte-vscode@110.3.4` to this persistent
+profile only when absent; it preserves any existing extension version and user
+update preferences. First installation requires VS Code Marketplace access.
+Verify inventory with `/usr/local/bin/code --list-extensions --show-versions`.
+The real Skill Circuits `App.svelte` rendered with Svelte language mode and
+syntax colors. Its workspace remains in Restricted Mode; language-server,
+completion and debugging acceptance remain open. An empty Problems panel is
+not proof that those features ran.
+
 The panel clock uses Europe/Amsterdam. Taskbar launches, remote resize, editor
 save and clipboard transfer passed [current acceptance](../../docs/evidence/2026-12-05-persistent-dev-pc.md);
 physical keyboard/shortcut comfort remains a user check. In noVNC, use the
@@ -414,7 +424,9 @@ continuing. Repeat these checks in the reverse direction. A local Mac chat using
 SSH remains a local chat. The VM's app saying **This computer** means VM116.
 
 The [current native fixture](../../docs/evidence/2026-12-05-persistent-dev-pc.md#native-handoff-supported-contract-and-blocked-fixture)
-is pending a composer/queue check. The existing Branchline checkout also has
+is blocked by automatic approval review pending an unambiguous isolated
+destination and approval to retry; its composer/queue also needs checking.
+The existing Branchline checkout has
 different Git history from the Mac source; it is not a suitable native handoff
 destination merely because its folder is called `skill-circuits`. The prepared
 Mac-history checkout is `/workspace/repos/skill-circuits-mac`, initially on

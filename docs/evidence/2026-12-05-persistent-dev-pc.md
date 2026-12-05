@@ -17,8 +17,8 @@ was stale at `963f6ac`. Existing canonical/workstation branches were preserved.
 | Client disconnect | Fresh timeout-survival and intentional command-start disconnect both passed; exact receipts and limits below |
 | Physical laptop sleep | User chose to leave this human step pending; transport disconnect does not establish sleep/wake behavior |
 | Mac → VM → Mac with edits | Isolated SFTP source-copy round trip passed, including a VM edit and destination-collision refusal; native chat/Git handoff remains blocked and its existing target has unrelated Git history |
-| Actual development workflows | Skill Circuits root H2 suites: 117 passed on existing Branchline checkout and 61 passed on the actual Mac working branch in a separate VM checkout; LinkedIn Connect: 31 passed and clean lint; full application/browser and migration acceptance remain open |
-| Skills / integrations | Seventeen portable personal skills installed at release `c9e1dc26e38d4d06bd2a21bd2f7e5c7ed558a183ed0b27d4d70090006b8161a2`; existing scoped Branchline status read passed; native account integrations pending |
+| Actual development workflows | Skill Circuits root H2 suites: 117 passed on existing Branchline checkout and 61 passed on the actual Mac branch; its local welcome page rendered, but the test-profile login link returned 404; LinkedIn Connect: 31 passed and clean lint; logged-in application, E2E and migration acceptance remain open |
+| Skills / integrations | All seventeen installed portable skills discovered enabled with zero errors; a fresh remote task used `ponytail-review` successfully; existing scoped Branchline status read passed; native account integrations pending |
 | Home / away access | Home SSH works; existing Proxmox Tailscale subnet route is the chosen away path; no VM Tailscale installation or public exposure needed; off-LAN acceptance pending |
 | Durable state / recovery | `/workspace` is canonical virtiofs appdata; two non-secret source files restored from verified scheduled PBS snapshot with matching bytes and metadata; no VM/account/browser recovery claim |
 
@@ -42,10 +42,10 @@ this cohort; no larger container/ML capacity is implied by these idle samples.
 
 Installed workstation source advanced from
 `0d9e01ae808450eb7d790c3817ebbb0091245316` to
-`76ed4eeb4e89c850d7fd7f882c61b44d17180aba`, recorded in
+`c50cea4b0b92eb7c59323299df289641c588d872`, recorded in
 `/workspace/config/workstation-commit` with its retained release directory.
-That revision includes same-chat continuation and the durable ordinary `code`
-launcher. Noninteractive SSH resolves `/usr/local/bin/code`, owned root:root
+That revision includes same-chat continuation, the durable ordinary `code`
+launcher and persistent Svelte support. Noninteractive SSH resolves `/usr/local/bin/code`, owned root:root
 mode 0755, byte-identical to the workspace wrapper; `code --version` returned
 1.149.0. Gradle's default link and ripgrep/jq were verified. CLI `0.171.0`, authenticated using
 ChatGPT; managed daemon `0.174.0`. Java 21.0.13.1, Node 24.22.3, Git 2.47.3.
@@ -80,6 +80,17 @@ the final Git status was clean. Receipt
 SHA-256 values and the observed clipboard strings. This establishes those sampled
 journeys, not every physical keyboard shortcut or a full repository application
 workflow. Physical keyboard shortcuts remain pending.
+
+Follow-up installed `svelte.svelte-vscode@110.3.4` into the durable VS Code
+profile. The installer preserves any existing version and update preferences,
+and checks the exact pinned version after a first installation. Receipt:
+`/workspace/verification/svelte-20261205/result.json`. Opening the actual
+`skill-circuits-mac/frontend/src/App.svelte` through ordinary `code` visibly
+showed the VM116 window title, source syntax colors and Svelte language mode.
+The Problems panel reported no detected problems, but the workspace remained
+in Restricted Mode: this does not prove language-server diagnostics, completion
+or debugging. No trust setting was changed. The source remained clean and all
+seven graphical units retained their post-reboot PIDs after this check.
 
 After the panel-only restart, its terminal, file-manager and VS Code icons
 rendered correctly and its clock showed Europe/Amsterdam. Existing desktop,
@@ -167,8 +178,8 @@ journey was interrupted by loss of host connectivity. PVE returned at
 2026-12-04 23:59:22 UTC reporting about two minutes of uptime, establishing a
 host reboot. The cause was not established by this trial. The scoped stop request
 could not connect before recovery; subsequent readback confirmed the transient
-acceptance service inactive. No further app or Docker starts followed this
-interrupted trial.
+acceptance service inactive. The later bounded anonymous trial below is separate;
+no Docker stack was started.
 
 The H2 profile is sufficient for anonymous page readiness, not fixture login:
 the non-production `LoginUserProvider` still resolves users through LabraCore.
@@ -188,13 +199,62 @@ The existing [Labrador preview recipe](../../hosts/staging/previews/labrador/REA
 provides a suitable pattern: retained source/dependencies verified against a
 manifest, isolated database fixtures, generated nonempty credentials, private web
 bind only, optional tracing disabled, and bounded serial builds. It uses real
-LabraCore, not a mock. Compatibility of its retained bundle with this checkout
-remains unverified. A proposed single-stack budget is 2 GiB for the combined app,
+LabraCore, not a mock. Read-only follow-up verified the retained bundle's input
+contract below; its compilation/runtime compatibility remains untested. A
+proposed single-stack budget is 2 GiB for the combined app,
 768 MiB for MySQL, 1.25 GiB for Gradle/Playwright, and roughly 256 MiB for Docker;
 allow about 6 GiB additional disk space and preserve at least 5 GiB free root
 space. These are planning limits, not measured E2E requirements or approval to
-start after the incident. Host stability, bundle compatibility, safe Compose
+start after the incident. Host stability, runtime compatibility, safe Compose
 overrides, and a fresh capacity check precede any such acceptance run.
+
+### Bounded anonymous browser follow-up
+
+After the host returned and an idle capacity check passed, a separate transient
+system unit ran as `codex` with 1.5 GiB memory, no swap, one CPU and 170 seconds
+maximum runtime. `IPAddressDeny=any` plus `IPAddressAllow=localhost` applied only
+to that unit and its descendants. Outside it, both loopback and VM LAN SSH
+connected; inside it, loopback connected while the same VM LAN address timed
+out. No host-wide firewall or networking setting changed.
+
+The first guard expected an immediate permission error and failed closed on a
+timeout. Attempt `-2` passed the corrected control but Gradle refused to read
+the excluded `resolveMainClassName` task output. Attempt `-3` used an explicit
+main class via an isolated init script, retaining all compilation/resource
+task exclusions. It served the already-built clean `36d5ac3e` checkout with
+tracked test settings, in-memory H2, loopback LabraCore/mail and telemetry off.
+Only `:bootRun` executed; app startup took 16.369 seconds and observed memory
+was about 946 MB. The attempts and logs are retained in
+`/workspace/verification/skill-circuits-ui-20261205/`.
+
+Through noVNC, VM Chromium visibly rendered **Welcome to Skill Circuits!** at
+`http://127.0.0.1:18084/`. Clicking **Click here to log in** reached
+`/auth/login` and visibly returned **HTTP ERROR 404**. No credentials were
+entered. This establishes matching-source anonymous rendering and exposes the
+test-profile login gap; it does not establish login or full application parity.
+The temporary unit was stopped after this observation.
+
+### Retained fixture input compatibility
+
+The actual Mac-source build SHA256
+`49963292c00be64e3f3bd87c3617245b63f3828259e774a36ef81782da9eae85`
+matches CT114's retained adapter contract. All 188 Core dependencies, 252 Skills
+dependencies and 323 Core source files passed checksums; required inputs,
+eight SQL fixtures and all seven adapter replacement patterns exist/match.
+The active recipe matches the tracked helper. These were read-only checks,
+not an app build or runtime test.
+
+The retained bundle is at
+`/srv/appdata/docker/staging/branchline-artifacts/labrador/artifacts`, manifest
+SHA256 `44515a25b9423d6e112db8af8d8d639fc1dade8ecbd865bde3773b4653222328`.
+It supplies Core `ea7be6c322abc9f8fc7c2ee43b9266965031bf10`, whereas upstream
+Skills CI pins `918e6636`. No alternate bundle/history was found there.
+GitLab access is therefore unnecessary for an explicitly adapted `ea7be6c`
+fixture attempt; exact upstream CI reproduction remains blocked on the matching
+Core source/dependencies. VM116 still lacks Docker/Compose and uncached
+Playwright 1.62.0/Testcontainers 1.21.3 inputs. A future isolated fixture can use
+the existing adapter and `USE_DOCKER=false` E2E runner, after stability and
+capacity are accepted. No claim of exact CI or runtime compatibility is made.
 
 ## Managed execution after disconnect
 
@@ -294,7 +354,8 @@ the Mac nor VM repository is shallow, yet they share **zero commit hashes**:
 2,198 commits across all Mac refs versus 1,668 across VM refs. Their root commits
 are `1fe4a565519a3aad6a59f5fe9b33a03e3257adaf` and
 `2cdd8a67f459c90fe31a904f530a9621d8150056`, respectively. The fixture HEAD is
-absent on VM116. Preserve the Branchline checkout; native transfer needs a
+absent from the existing `/workspace/repos/skill-circuits` checkout. Preserve
+that Branchline checkout; native transfer needs a
 separate compatible destination and successful supported-app acceptance, rather
 than assuming these same-named source trees share Git identity.
 
@@ -390,6 +451,25 @@ or fresh first-workflow browser acceptance.
 
 ## Linux tools and account boundaries
 
+The managed daemon `0.174.0` freshly discovered all seventeen selected personal
+skills enabled, with zero errors, using `skills/list` and `forceReload: true`.
+All links resolved to release
+`c9e1dc26e38d4d06bd2a21bd2f7e5c7ed558a183ed0b27d4d70090006b8161a2`.
+A bounded ephemeral task explicitly used `ponytail-review` on a fictional
+discount bug, correctly found `10` instead of `90`, and recorded its installed
+skill path, VM hostname and isolated cwd. Thread
+`01a2438f-bfd5-71b2-8485-04d1bc1a8b5e`, turn
+`01a2438f-c1cd-7701-b7c7-af8f655489bd`, completed in about 25 seconds.
+The fixture remained unchanged and the actual project remained clean.
+
+Proof and filtered receipt are in
+`/workspace/verification/skills-20261205-za4ybm51/`; the Mac copy of
+`receipt.json` is `/private/tmp/vm116-skills-20261205.json`, SHA256
+`25f8665606ffda69c905d380b38f343c630dd8bd6f0705c309c6a8f5228c4e5a`.
+Optional `thread/read(includeTurns)` is unsupported for ephemeral threads;
+that error was retained. Completion events and independent proof-file readback
+establish this skill check, not durable conversation history for that thread.
+
 VM configuration metadata showed enabled Linux `node_repl` at
 `/usr/lib/chatgpt/resources/cua_node/bin/node_repl`, plus enabled `branchline`,
 `desktop_browser`, and `playwright` wrappers under `/workspace/bin`. The configured
@@ -467,7 +547,7 @@ PVE automatically started VM116 at 01:00:35–01:00:39 and completed its guest
 autostart sequence. `rpool` reported healthy. By 01:01:42, the canonical mount,
 installed revision, clean Mac-history checkout, persistent Code launcher and all
 nine workstation/worker user units were verified. The managed daemon returned
-0.174.0. The transient app was inactive and was not restarted.
+0.174.0. The original transient app was inactive and was not restarted.
 
 The viewer reconnected and visibly rendered the taskbar, Firefox and the Linux
 Codex app with retained verification chats. Chromium offered **Restore pages**;
@@ -483,11 +563,20 @@ scope and was not started or changed. That sample is not comparable to the
 pre-reboot 5–7 GiB headroom. Resolve the host-reboot cause before treating this
 as dependable unattended service or running larger development stacks.
 
+A later read-only audit found both pstore locations empty. The previous boot's
+last 446 journal records after 00:45 contained no priority 0–3 record or orderly
+shutdown indicator; HA reported quorum OK and fencing standby. No cause was
+established. At 01:10:31 Amsterdam, PVE uptime was 13 minutes, load
+1.16/12.68/12.57, RAM 50 GiB used / 11 GiB available, memory pressure average
+zero and I/O some pressure average10 0.05%. VM116 used 1.9 GiB with 5.9 GiB
+available; root/workspace free space remained about 13/45 GiB. VM101 remained
+stopped. These samples do not resolve the reliability gap or reserve capacity.
+
 ## Publication and local retention
 
 Review branch `codex/persistent-dev-pc` was published and its remote revision
 verified, then retained at `/Users/rafael/Repos/dothomelab`. The deployed runtime
-is `76ed4eeb4e89c850d7fd7f882c61b44d17180aba`; later commits record evidence and
+is `c50cea4b0b92eb7c59323299df289641c588d872`; later commits record evidence and
 operator instructions. Nothing was promoted to `main`.
 
 The original canonical revision is retained as local branch
@@ -498,14 +587,14 @@ ownership and modes in place. No private contents were copied into Git or task
 artifacts. To inspect the old source, use that recovery ref; preserve any new
 local work before switching the canonical checkout back to it.
 
-`/Users/rafael/.codex/worktrees/438a/dothomelab` remains an active detached task
-worktree while acceptance is open. The separate
+`/Users/rafael/.codex/worktrees/438a/dothomelab` remains an active task worktree
+on `codex/persistent-dev-pc-followup` while acceptance is open. The separate
 `/Users/rafael/.codex/worktrees/10ae/skill-circuits` and its disposable acceptance
 chat retain the native handoff fixture. Existing other chats/worktrees were not
 removed. Retire these two task-owned worktrees through Codex's archive lifecycle
 only after pending acceptance/fixture work is completed or explicitly abandoned.
 
-Verification of maintained changes passed fifteen workstation tests, eleven
+Verification of maintained changes passed nineteen workstation tests, eleven
 skill-sync tests, browser/client tests, Python compilation, shell/Node syntax,
 whitespace checks and the repository documentation check. Live evidence above
 is separate from these local implementation checks.

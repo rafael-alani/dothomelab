@@ -59,6 +59,12 @@ bash provision/verify-media-contract.sh --repository
 | Cross-seed | `python3 hosts/servarr/cross-seed/test_configure.py` |
 | ECHO profile / podcasts | `python3 clients/snowsky-echo/test_install_hifimule_profile.py`; `python3 clients/snowsky-echo/test_sync_pinepods_to_echo.py` |
 
+The workstation installer's 19 tests include preserving older/newer Svelte
+extension versions, installing the pinned version only when absent, and stopping
+after inventory failure or mismatched installation readback. They do not prove editor
+language-service behavior; the limited real `.svelte` visual result is recorded in
+the [desktop runbook](../hosts/codex-dev/README.md#independent-agents-and-a-visible-desktop).
+
 Validate Compose with `docker compose --env-file <safe-env> -f <compose> config
 --quiet`. Local placeholders must never be deployed; `.env.example` may leave
 required values empty. Production validation follows [operations](operations.md#deploy-a-production-change).
