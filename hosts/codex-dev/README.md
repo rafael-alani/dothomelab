@@ -485,8 +485,8 @@ pending. Do not substitute socket permissions or another privilege path.
 Measured PVE RAM and SSD headroom are tight. Build serially before starting
 the app/database, use explicit development-only storage/credentials, and measure
 each phase. The exact upstream Core source and dependency graphs are retained;
-application build and teacher login/course UI passed; full E2E acceptance is
-still in progress. Keep the existing
+application build, teacher login/course UI and all four unchanged active E2E
+tests passed. Keep the existing
 Branchline worker and production services unchanged. Reclaiming other workloads
 or adding RAM is not part of this workstation change.
 
@@ -528,10 +528,19 @@ guest-root recovery. The application and database retain their internal network.
 The exact Core input export and Gradle dependency resolver are maintained beside
 the helper. `e2e.init.gradle` installs only the matching managed Chromium and
 bounds the unchanged test suite. Set `USE_DOCKER=false`, `HEADLESS=true`,
-`BROWSER_HEADLESS=true`, `BASE_URL=http://127.0.0.1:18084/` and
-`PLAYWRIGHT_BROWSERS_PATH=/workspace/cache/playwright` when running
-`:end_to_end:test` against this environment. A test pass or source-file PBS
-restore does not establish a MySQL restore; retain that recovery limitation.
+`BROWSER_HEADLESS=true`, `DEFAULT_TIMEOUT=5000`,
+`BASE_URL=http://127.0.0.1:18084/`,
+`PLAYWRIGHT_BROWSERS_PATH=/workspace/cache/playwright` and
+`GRADLE_USER_HOME=/workspace/cache/gradle` when running `:end_to_end:test` against
+this environment. Use the reviewed init script with `--offline --no-daemon
+--max-workers=1 --rerun-tasks` and
+`-Dorg.gradle.jvmargs=-Xmx256m -XX:ActiveProcessorCount=1`; preserve shell quoting
+around that last argument. The accepted runner used one CPU, 1536 MiB, no swap,
+a ten-minute deadline and loopback-only network access. The earlier 1-GiB run
+with the source's 1500-ms timeout failed two tests; both results are retained.
+The successful run changed resource/timing settings without changing assertions.
+A separate local MySQL restore passed as described below; neither result proves
+a database restore from PBS.
 
 ## Skill Circuits database recovery
 
@@ -584,6 +593,20 @@ Core bootstrap still rebuilds only its five LXCs; VM116 enrollment is an explici
 workstation step. To undo enrollment, remove the executable bit from only this
 hook while retaining the file, helper and recovery data. New dumps are not in
 PBS until a later scheduled backup actually captures them.
+
+The installed guest helper and PVE hook are from
+`44e284cd2b3b859dee5fe534ecf9e944487a6769`. On December 5, an isolated restore
+matched all 95 table counts, checksums and retained fixture identities. The
+original database restarted with unchanged contents, and teacher login/course
+navigation then passed in VM Chromium through `127.0.0.1:18084`. The single
+installed hook also completed successfully; no fleet backup was started.
+A later guest-agent channel failure required temporarily disabling only this
+new hook (mode0644) to preserve existing fleet backups. Fresh automatic database
+dumps are currently paused. The restore-readiness fix `1fde258` is published and
+staged on the VM but cannot replace the root helper until guest-agent access is
+repaired. Follow the [repair checkpoint](../../docs/evidence/2026-12-05-persistent-dev-pc.md#guest-agent-channel-fault-and-backup-rollback)
+before re-enabling the hook; do not reboot the VM or change privileges implicitly.
+Receipts and retained paths are in the [acceptance record](../../docs/evidence/2026-12-05-persistent-dev-pc.md#development-database-recovery-and-restart).
 
 ## Recovery limits
 

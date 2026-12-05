@@ -11,24 +11,32 @@ continuation passed. Skill Circuits passed 61 tests on the copied Mac branch
 and 117 on its separate Branchline branch; LinkedIn Connect passed 31 and
 extension lint. Two nonsecret
 source files were restored from a verified scheduled backup with matching bytes
-and ownership. Native chat handoff, GitLab reachability/authorization, account
-journeys, off-LAN access and physical laptop sleep remain pending. The existing
+and ownership. Native chat handoff, GitLab reachability/authorization, external
+account journeys, off-LAN access and physical laptop sleep remain pending. The existing
 Branchline checkout has different history from the Mac source, and its stopped
 preview must not be confused with a ready preview of another revision. This is
 not complete Mac/VM parity or full workstation recovery. An unrequested PVE
 reboot interrupted the initial matching-source application UI check; VM116 and its
 services restarted automatically, durable files/chat history remained, and
 Chromium tabs were restored through its recovery button. The reboot cause
-remains unknown, so unattended reliability is not accepted. A subsequent bounded,
-network-isolated app check visibly rendered the actual Mac revision's welcome
-page, but its login link returned 404 under the test profile. The server was
-stopped; this does not establish the logged-in workflow. The retained Core
-fixture's inputs match the adapter, but its revision differs from upstream CI.
-The exact upstream Core source was subsequently found in Mac Git history and
-exported for a separate bounded dependency/build attempt. Docker/Compose are
-installed; direct Docker access for `codex` awaits approval after automatic
-review rejected the root-equivalent group change. The full E2E suite remains
-untested and the exact-source build is in progress.
+remains unknown, so unattended reliability is not accepted. The isolated app now
+builds the actual Mac Skills revision `36d5ac3e` with upstream Core `918e6636`.
+Teacher login and course UI passed visibly after the original stack restarted.
+The stable VM loopback proxy serves the app at `http://127.0.0.1:18084/`; all four unchanged active E2E tests passed
+with zero failures, a 1536 MiB/1 CPU runner cap and `DEFAULT_TIMEOUT=5000`.
+The earlier test-profile login 404 and 1 GiB/1500 ms E2E timeouts remain recorded.
+Docker/Compose are installed; direct Docker access for `codex` awaits approval after automatic review rejected
+the root-equivalent group change. App start/stop remains an operator-root task,
+including if that group change is later approved; agent-owned Docker lifecycle
+remains pending. A local isolated restore matched all 95 table counts, checksums
+and roles. The original stack restarted healthy, and the single PVE backup
+prehook is installed and ran successfully. A later guest-agent transport hang
+now blocks root management; the new hook was temporarily disabled so it cannot
+block the existing fleet backup. Fresh automatic database dumps are paused.
+The reviewed readiness fix `1fde258` is published/staged but not installed;
+repair the guest-agent channel before deploying it and re-enabling the hook.
+The next scheduled PBS capture of these database dumps has not happened; a
+database restore from PBS remains unproven.
 
 Verified **2026-12-03**: [Independent Codex workstation](evidence/2026-12-03-codex-workstation.md)
 connects the desktop app to VM116 over SSH and adds persistent Firefox/Chromium

@@ -1,7 +1,8 @@
 # VM116 persistent development PC — active checkpoint
 
-Status: **in progress**, 2026-12-05 (Europe/Amsterdam). This is an execution
-checkpoint, not completed acceptance. Task branch `codex/persistent-dev-pc`
+Status: **partial acceptance; management repair and human steps blocked**,
+2026-12-05 (Europe/Amsterdam). This is an execution checkpoint, not completed
+Mac/VM parity. Task branch `codex/persistent-dev-pc`
 starts at `df5b09260504133e9a9e2994c165d8ab130e218c`; the initial task worktree
 was stale at `963f6ac`. Existing canonical/workstation branches were preserved.
 
@@ -17,10 +18,10 @@ was stale at `963f6ac`. Existing canonical/workstation branches were preserved.
 | Client disconnect | Fresh timeout-survival and intentional command-start disconnect both passed; exact receipts and limits below |
 | Physical laptop sleep | User chose to leave this human step pending; transport disconnect does not establish sleep/wake behavior |
 | Mac → VM → Mac with edits | Isolated SFTP source-copy round trip passed, including a VM edit and destination-collision refusal; native chat/Git handoff remains blocked and its existing target has unrelated Git history |
-| Actual development workflows | Skill Circuits root H2 suites: 117 passed on existing Branchline checkout and 61 passed on the actual Mac branch; exact-source Docker build and teacher login/course UI passed using a private container address; stable localhost access and four active E2E tests remain in progress. LinkedIn Connect: 31 passed and clean lint; external account acceptance remains open |
+| Actual development workflows | Skill Circuits root H2 suites: 117 passed on existing Branchline checkout and 61 passed on the actual Mac branch; exact-source Docker build, stable loopback access, post-restart teacher login/course UI and all four unchanged active E2E tests passed. LinkedIn Connect: 31 passed and clean lint; external account acceptance remains open |
 | Skills / integrations | All seventeen installed portable skills discovered enabled with zero errors; a fresh remote task used `ponytail-review` successfully; existing scoped Branchline status read passed; native account integrations pending |
 | Home / away access | Home SSH works; existing Proxmox Tailscale subnet route is the chosen away path; no VM Tailscale installation or public exposure needed; off-LAN acceptance pending |
-| Durable state / recovery | `/workspace` is canonical virtiofs appdata; two non-secret source files restored from verified scheduled PBS snapshot with matching bytes and metadata; no VM/account/browser recovery claim |
+| Durable state / recovery | `/workspace` is canonical virtiofs appdata; two non-secret source files restored from verified scheduled PBS snapshot with matching bytes and metadata; isolated local MySQL restore matched all 95 tables, and restart preserved contents; new dumps await scheduled PBS capture; no VM/account/browser recovery claim |
 
 ## Observed revisions and capacity
 
@@ -59,6 +60,15 @@ VM Skill Circuits: clean `codex/branchline-final-review-stack` at
 `codex/boot4-branchline-integration` at `cb68b312`. Preserve all identities.
 LinkedIn Connect has no Git repository on either machine; do not assume Git
 handoff covers it. Many other Mac repos contain uncommitted changes.
+
+Final healthy-runtime read-only sample after app restart: VM available RAM
+3.34 GiB, PVE available RAM 5.17 GiB; root free 10.32 GiB and workspace free
+40.59 GiB. `rpool` remains 92% allocated. Workspace and guest-root capacity share
+that physical pool and must not be added as independent headroom. Original
+app/database containers were healthy; desktop services remained active, source
+was clean, and no build/E2E/restore process remained. The first failed E2E unit
+is retained as a failed record with PID0 and an empty cgroup. VM116 still has
+no Tailscale binary/service and Docker still exposes only its Unix socket.
 
 ## Scope decisions and human steps
 
@@ -319,7 +329,7 @@ effective port mapping on its internal-only bridge. Host loopback refused the
 connection while host-to-container `172.18.0.3:8084` and container-local HTTP
 both returned 200. This matches the installed-version
 [Moby internal-network behavior](https://github.com/moby/moby/blob/v26.1.5/libnetwork/endpoint.go#L573-L580).
-Network isolation is retained; a maintained loopback proxy is being prepared.
+Network isolation was retained; the maintained loopback proxy below repaired access.
 
 Through noVNC, the actual VM Chromium opened the temporary private container
 address, followed the welcome page's login link, signed in with the committed
@@ -328,7 +338,7 @@ opened `/page/editions/2`, and displayed its course configuration and unpublishe
 visibility. It returned to My Courses. No fixture data was changed or password
 saved. Receipt: `/workspace/verification/skill-circuits-runtime-20261205/ui-teacher.json`.
 This supersedes the earlier H2 test-profile login 404 for this exact Docker
-environment; it does not yet prove the stable localhost route or the E2E suite.
+environment. Stable loopback access and E2E acceptance followed separately below.
 
 Playwright 1.62.0/Testcontainers 1.21.3 preparation then completed in 81 seconds
 in a separate one-CPU/1-GiB unit with zero OOM events. Managed Chromium and
@@ -352,9 +362,99 @@ and owned runner processes were gone; source remained clean. Retained receipt,
 fresh XML, HTML report and logs:
 `/workspace/verification/skill-circuits-e2e-20261205/`.
 The failed checkpoint test may have retained a new fixture submodule; its later
-skill/task/checkpoint creation was not reached. A fresh run is being prepared
-with the framework's existing `DEFAULT_TIMEOUT=5000` environment override and
-a 1536-MiB runner, preserving all test assertions and the first run's evidence.
+skill/task/checkpoint creation was not reached. The next run used the framework's
+existing `DEFAULT_TIMEOUT=5000` environment
+override and a 1536-MiB runner, preserving all test assertions and this evidence.
+
+### Stable loopback access and complete E2E run
+
+Development release `0dd46c1877ef9899eaa2c0dc3b5e75f026fd504d` installed the
+verified loopback proxy and corrected Docker's actual Go-template label syntax.
+The preceding `1609253` attempt failed before unit mutation; its release remains.
+All nine installed files including the marker matched their checksums; archive
+SHA256 `26179322422fb95ec645abf0aa29cf9afea8369db457cbc1b2a6947d0c858e4b`.
+The marker is `/workspace/config/development-commit`.
+
+`codex-vm116-skills-mac-36d5-core-918e-loopback.socket` listens only at
+`127.0.0.1:18084`, forwarding through the system's `systemd-socket-proxyd` to the
+verified app address `172.18.0.3:8084`. Its service uses DynamicUser,
+NoNewPrivileges, a 32-MiB/no-swap cap and 16 tasks; the socket is enabled across
+boots. Actual unit syntax and limits passed. The helper refreshes its target
+on start and stops/disables it before app shutdown. Both lifecycle actions
+still require operator root; granting the Docker group alone would not complete
+agent-owned lifecycle acceptance. The database has no published port, and its
+network remains internal. Runtime receipt:
+`/workspace/verification/skill-circuits-runtime-20261205/proxy.json`.
+A Mac TCP probe to VM LAN port 18084 failed, as intended.
+
+The second unchanged E2E run completed at **01:33:44 UTC**: **four passed,
+zero failures, errors or skips**, Gradle successful in 2m19s. It used the stable
+loopback URL, `DEFAULT_TIMEOUT=5000`, 1536 MiB, one CPU, no extra swap, a
+ten-minute deadline and loopback-only network access. Each JVM retained its
+256-MiB heap; tests ran one class per fork with parallel execution disabled.
+Measured peak was 1,406,873,600 bytes (about 1.31 GiB), CPU 48.56 seconds, and
+memory-limit/OOM/OOM-kill counters were zero. Sampled VM available RAM stayed
+at least 2.32 GiB; PVE ended at 5.17 GiB with zero measured memory pressure.
+Runner processes exited and source remained clean at `36d5ac3e`.
+
+Receipts, fresh XML/HTML and logs are retained at
+`/workspace/verification/skill-circuits-e2e-20261205-2/`. Unit
+`codex-skills-e2e-20261205-2.service` has invocation
+`f42e0edd3d5f4b3699180fb1a94f40a5`. This proves the selected branch's four active
+tests against the isolated fixture, not every repository branch or integration.
+Memory, timeout, proxy path and warmed fixture state changed together; the
+successful rerun does not isolate a single cause of the earlier failures.
+The visibility test leaves this development edition unpublished; an earlier
+failed checkpoint left a test submodule, retained with the fixture.
+
+### Development database recovery and restart
+
+The standalone root-owned guest backup helper and optional PVE pre-snapshot
+hook were installed from `44e284cd2b3b859dee5fe534ecf9e944487a6769`.
+Guest helper SHA256:
+`2fbf0c96b941745957621ce83593d02bbecd5dd59b1daffa81b1d7087d0193b7`;
+PVE hook SHA256:
+`bb9fc4e1cc4ef4da1c2ad5d3815ae4df40f9b0b16519739841813f44091ab4b8`.
+Both are root-owned mode 0755; the guest imports no writable workspace code.
+Its identity plan passed before the first private logical dump.
+
+The successful dump is retained below
+`/workspace/development/skill-circuits/mac-36d5-core-918e/backups/backup-20261205013450-3c41c23b`,
+SHA256 `10e4eb853af78fb9d26512ac422e73316f3ad0bbb5e24bfacf026744f0c7c582`.
+The original environment was stopped with its maintained helper after tests
+finished. Restore used the exact MySQL image on an isolated internal network,
+no published ports, 768 MiB, one CPU and no extra swap. All **95 table row counts,
+checksums and recorded fixture identities matched**. Its owned stopped container
+and network were removed; dump, restored data and receipts remain. The original
+database was not replaced. Original/restored datadir inodes were 851559/1553478,
+both UID/GID999, proving distinct retained directories.
+
+Restore result:
+`/workspace/development/skill-circuits/mac-36d5-core-918e/restore-tests/acceptance-20261205/result.json`,
+SHA256 `fbbcd0774220eddf0f59188e3d6d0f5aca2b0b0dd6447e0ff8162fc76d4d70dc`.
+Operation logs and enrollment/restart receipts are under
+`/workspace/verification/skill-circuits-recovery-20261205/`.
+The original app/database then restarted healthy. A second logical dump through
+the installed single PVE hook succeeded; its table counts/checksums/roles matched
+the pre-stop dump (`backup-20261205013908-aa5fc5d5` is the post-start dump).
+`restart-persistence.json` SHA256 is
+`d0524151ddd540bd056d201d1f7b3f22ce3e67c8d594220a3595a7c2b8d0f50f`;
+`hook-enrollment.json` SHA256 is
+`8d199de260c8716dbb1577468dda837a4c2b74df627f23aa04362ec3759cf692`.
+The eight pre-existing hook hashes remained unchanged.
+No fleet backup or PBS verification job was started. These new dumps are not
+proved present in PBS until a scheduled capture; the local restore is separate
+from the earlier two-file PBS restore.
+
+At about 01:44 UTC, noVNC showed actual VM Chromium at
+`http://127.0.0.1:18084/`. The pre-restart login form first returned to a fresh
+login form; a stale session/CSRF token is plausible but was not diagnosed.
+Submitting that fresh form succeeded: **CSE Teacher 1**, **My Courses**, **Editor**,
+**Reasoning and Logic / 2025/2026 Q1**, then `/page/editions/2` with its retained
+Test module and Test submodule `9b3a7edc` (zero skills) visibly rendered.
+Password storage was declined. This is post-restart graphical workflow evidence
+through the stable proxy, beyond HTTP/health status. Receipt:
+`/workspace/verification/skill-circuits-runtime-20261205/ui-restart-loopback.json`.
 
 Fresh capacity samples at 00:32–00:34 UTC showed 8.23–8.53 GiB available on
 PVE and 5.03–5.05 GiB in VM116, no memory pressure, and 12.68 GiB free root
@@ -693,12 +793,66 @@ zero and I/O some pressure average10 0.05%. VM116 used 1.9 GiB with 5.9 GiB
 available; root/workspace free space remained about 13/45 GiB. VM101 remained
 stopped. These samples do not resolve the reliability gap or reserve capacity.
 
+## Guest-agent channel fault and backup rollback
+
+Final management checks exposed a new fault: from about **01:43 UTC**, PVE guest
+ping/exec timed out while `qemu-guest-agent.service` remained active/running,
+PID680, no restarts, and its virtio channel still existed. Normal codex SSH,
+the graphical desktop and the app/database remained usable. PVE's installed
+QMP client already sends `guest-sync-delimited`; a final supported ping at
+01:50:29 UTC still failed. The misleading “not running” message represents a
+three-second ping failure here, not evidence that the unit stopped.
+
+VM/PVE memory pressure was zero with 3.28/5.32 GiB available. PVE I/O pressure
+was high in one sample, but that does not establish cause. The scheduled
+appdata backup had completed successfully at 01:23 UTC, before the new database
+dumps and before hook enrollment; no active backup explains this fault. Guest
+journals/stack diagnosis requires guest-root access, and `codex` has no available
+noninteractive sudo permission. No privilege, VM, desktop, network or host restart
+was attempted. The specific next repair is, in an authenticated **guest-root**
+session, `systemctl restart qemu-guest-agent.service`, then PVE
+`qm agent 116 ping` and `qm guest exec 116 -- /usr/bin/true`. A root session has
+not been established; do not treat these commands as already executed or reboot
+the VM as an implicit substitute.
+
+At **01:51:03 UTC**, only the newly installed optional VM116 prehook was changed
+from root mode0755 to mode0644. The live runner explicitly skips nonexecutable
+hooks. This prevents a stalled development-VM management channel from blocking
+the existing fleet backup. Its checksum and eight other hooks remained unchanged;
+the backup service was inactive. The hook, guest helper, dumps and restored data
+were retained. Receipt:
+`/workspace/verification/skill-circuits-recovery-20261205/hook-disabled-guest-agent.json`.
+Fresh automatic logical dumps are therefore **not active**. The previously
+verified dumps remain within appdata scope, but writes after them have no newly
+verified consistent recovery point.
+
+Final review also repaired a future restore timing race in commit
+`1fde2584c93146a99858bacf1729d1a34be298c5`: the helper now waits for
+`@@GLOBAL.skip_networking=0`, passing MySQL's temporary socket-only initialization
+server and its shutdown before importing the dump. A regression failed against
+the old probe and passed against the fix; all twenty recovery tests passed.
+The earlier successful restore remains valid because its full data fingerprints
+matched. Source SHA256 is
+`312c75d6d360693436e9553c48102abc05e6e89bf9ea84af56e82996ea8dd896`.
+The new file is staged at
+`/workspace/tools/database-recovery/releases/1fde2584c93146a99858bacf1729d1a34be298c5/backup.py`,
+but **not installed**: the root helper/marker remain `44e284c` while guest-agent
+access is blocked. Fresh provisioning reads the corrected tracked file.
+
+After channel repair, deploy the verified new helper with a retained copy of
+the old root file, update/read back its revision marker, and run its read-only
+identity plan. Run the single PVE hook explicitly while it remains disabled;
+only after success restore that hook's mode0755. Do not start a fleet backup to
+test this repair. A future scheduled capture and a PBS database restore remain
+separate acceptance work.
+
 ## Publication and local retention
 
 Review branch `codex/persistent-dev-pc` was published and its remote revision
-verified, then retained at `/Users/rafael/Repos/dothomelab`. The deployed runtime
-is `c50cea4b0b92eb7c59323299df289641c588d872`; later commits record evidence and
-operator instructions. Nothing was promoted to `main`.
+verified, then retained at `/Users/rafael/Repos/dothomelab`. The deployed workstation runtime
+is `c50cea4b0b92eb7c59323299df289641c588d872`, development helper is `0dd46c1`,
+and database recovery helper/hook are `44e284c`; later commits record evidence
+and operator instructions. Nothing was promoted to `main`.
 
 The original canonical revision is retained as local branch
 `codex/recovery-vm116-canonical-20261205` at
@@ -716,7 +870,9 @@ removed. Retire these two task-owned worktrees through Codex's archive lifecycle
 only after pending acceptance/fixture work is completed or explicitly abandoned.
 
 Verification of maintained changes passed nineteen workstation tests, eleven
-skill-sync tests, browser/client tests, Python compilation, shell/Node syntax,
+skill-sync tests, 23 workflow/proxy tests, three input-export tests, eleven shared
+adapter tests and twenty database-recovery tests, plus browser/client tests,
+Python compilation, shell/Node syntax,
 whitespace checks and the repository documentation check. Live evidence above
 is separate from these local implementation checks.
 
@@ -730,8 +886,11 @@ work. The two verification directories and Mac receipts above are retained task
 evidence; the local handoff worktree/chat is a pending acceptance fixture. Remove
 them only after acceptance or an explicit decision to retire those checks.
 
-Remaining acceptance includes native handoff, user account interactions, private
+Remaining acceptance includes guest-agent repair/new helper installation and
+backup-hook re-enrollment, native handoff, user account interactions, private
 Git access as applicable, off-LAN and physical sleep/wake checks, physical keyboard
-shortcuts, a matching full application/browser journey, and recovery beyond the
-two source files. The unexplained host reboot is an additional reliability gap.
+shortcuts, agent-owned app lifecycle, and recovery beyond the two source files
+and isolated local MySQL restore. The selected full app/browser journey passed;
+PBS database, whole-workspace and authenticated-profile recovery remain unproven.
+The unexplained host reboot is an additional reliability gap.
 Runtime health is not full parity.

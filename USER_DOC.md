@@ -598,7 +598,9 @@ checks remain pending; a real client-disconnect test passed.
 To move work, use Codex's native handoff to a compatible saved project on the
 other machine, then verify the host, branch and edits before continuing. Running
 turns, browser logins and services do not move. The prepared acceptance chat is
-currently blocked by the app's composer check, and the Branchline checkout has
+currently blocked by automatic approval review pending an unambiguous destination
+and approval to retry; its composer/queue also needs checking. The Branchline
+checkout has
 different history from the Mac repository. Follow the
 [handoff procedure](hosts/codex-dev/README.md#switch-work-between-mac-and-vm)
 to choose the correct destination and preserve ignored configuration. Native
@@ -608,7 +610,23 @@ The [current workstation evidence](docs/evidence/2026-12-05-persistent-dev-pc.md
 records 61 Skill Circuits tests on your copied Mac branch, 117 on the separate
 Branchline branch, and 31 LinkedIn Connect tests, plus graphical editor and
 clipboard checks, disconnect persistence, resource use and recovery limits.
-Account sign-ins and native in-app Browser Use remain user steps.
+The isolated app now builds Skills `36d5ac3e` with upstream Core `918e6636`;
+teacher login and course UI passed visibly after the original stack restarted.
+The stable VM loopback proxy serves the app at `http://127.0.0.1:18084/`; its four unchanged active E2E tests passed
+with zero failures, a 1536 MiB/1 CPU runner cap and `DEFAULT_TIMEOUT=5000`.
+App start/stop remains an operator-root task even if the pending direct Docker
+access for `codex` is approved; agent-owned Docker lifecycle remains pending.
+A local isolated restore matched all 95 table counts, checksums and roles. The original stack restarted
+healthy, and the single PVE backup prehook ran successfully. A subsequent
+guest-agent channel fault now blocks root management. Only this new hook was
+temporarily disabled to avoid blocking existing homelab backups; fresh automatic
+database dumps are paused until the channel is repaired and the hook re-enabled.
+The next scheduled PBS capture of this database dump has not happened; a database
+restore from PBS remains unproven. Account sign-ins and native in-app
+Browser Use remain user steps. Native handoff, GitLab reachability/authorization,
+off-LAN access and physical laptop sleep remain pending; the unexplained PVE
+reboot leaves unattended reliability open. Complete Mac/VM parity and full
+workstation recovery remain unverified.
 
 ## Troubleshooting
 
