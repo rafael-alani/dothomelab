@@ -31,9 +31,11 @@ Node `24.22.3`, bubblewrap and Codex CLI `0.171.0` through
 `/usr/local/bin/codex`. It also installs the pinned browser integration and
 the persistent desktop below (TigerVNC, Openbox, noVNC, Firefox ESR and helpers),
 plus the official ChatGPT/Codex Linux desktop package `26.1123.101703`.
-The workstation also includes Thunar, a tint2 taskbar, Mousepad, rsync and
+The workstation also includes Thunar, a tint2 taskbar, Mousepad, rsync, ripgrep, jq and
 official VS Code `1.149.0`. Its pinned installer preserves an existing editor
 version and leaves automatic Microsoft repository enrollment off.
+Current acceptance includes an unexplained PVE reboot; VM116 recovered, but
+unattended reliability remains open. See the [incident and recovery evidence](../../docs/evidence/2026-12-05-persistent-dev-pc.md#unexpected-host-reboot-and-observed-recovery).
 The cloud image, package/npm registries
 and Node distribution are external rebuild inputs. Review cloud-init completion
 before using the machine. Confirm the VM's SSH host fingerprint through the
@@ -74,6 +76,7 @@ Inspect `findmnt`, `stat`, `namei` and consumers before permission changes.
 | `/workspace/desktop-app` | Private config/data for the full Linux app and its built-in browser |
 | `/workspace/tools/workstation/releases/<commit>` | Retained desktop installer releases |
 | `/workspace/editor/vscode` | VS Code settings, window state and extensions |
+| `/workspace/cache/gradle` | Gradle wrapper/dependency cache, linked from `~/.gradle` |
 | `/workspace/desktop-user` | Desktop utility settings and state |
 | `/workspace/tools/personal-skills/releases/<sha256>` | Retained portable personal skill releases |
 
@@ -246,7 +249,9 @@ bash clients/codex-dev/open-desktop.sh --disconnect
 In Finder, double-click `clients/codex-dev/Remote Development PC.command` in
 the canonical `/Users/rafael/Repos/dothomelab` checkout. It opens the same private
 viewer. Home LAN access or a connected Tailscale homelab subnet route is required;
-the launcher does not enable VPN or expose any port publicly. Diagnose with
+the launcher does not enable VPN or expose any port publicly. Tailscale stays
+on the existing homelab subnet router; do not install another copy in VM116.
+Diagnose with
 `bash clients/codex-dev/open-desktop.sh --status`.
 
 The taskbar labels this desktop **VM116 / codex-dev**. Its buttons open Terminal,
@@ -254,9 +259,16 @@ Files, VS Code, Chromium, Firefox and Codex. Ctrl+Alt+T opens a terminal,
 Ctrl+Alt+E opens the editor, Super+E opens files, and Ctrl+Alt+Space opens the
 workstation menu. Existing customized shortcuts are preserved. Files opens
 `/workspace/repos`; work saved elsewhere in the guest home is not covered by the
-workspace contract. The terminal's `code` wrapper selects persistent editor
-data and extensions on appdata. Mousepad is available as a lightweight text editor.
-These additions are undergoing [current acceptance](../../docs/evidence/2026-12-05-persistent-dev-pc.md).
+workspace contract. Both the taskbar and the root-owned `/usr/local/bin/code`
+wrapper select persistent editor data/extensions on appdata, including ordinary
+`code .` from a noninteractive SSH or agent shell. This does not depend on the
+Branchline client environment. Mousepad is available as a lightweight text editor.
+The panel clock uses Europe/Amsterdam. Taskbar launches, remote resize, editor
+save and clipboard transfer passed [current acceptance](../../docs/evidence/2026-12-05-persistent-dev-pc.md);
+physical keyboard/shortcut comfort remains a user check. In noVNC, use the
+left-side **Clipboard** panel to exchange text. Paste there, move focus back
+to the VM, then use the remote application's Paste command; copy in the VM
+and read the panel for the reverse direction. This is a shared desktop clipboard.
 
 The private Homarr **Admin** board has **Codex desktop · SSH tunnel** pointing
 to the same local viewer. Start the script on that computer first; the tile
@@ -290,7 +302,7 @@ installed LinkedIn Connect copy is `/workspace/repos/linkedin-connect`; its
 lockfile and source came from the operator's project. Other extensions and their
 native bridges, vaults or credentials need their own explicit migration.
 
-User services `codex-desktop`, `codex-window-manager`, `codex-desktop-viewer`,
+User services `codex-desktop`, `codex-window-manager`, `codex-desktop-panel`, `codex-desktop-viewer`,
 `codex-chromium`, `codex-firefox`, `codex-desktop-app` and `codex-backend` are enabled under UID1000,
 with login linger. The existing Branchline worker is separate. The backend unit
 starts the managed daemon; its oneshot status alone is not daemon health.
@@ -298,7 +310,7 @@ Check actual runtime with:
 
 ```bash
 ssh codex-dev 'codex app-server daemon version'
-ssh codex-dev 'systemctl --user is-active codex-desktop codex-window-manager codex-desktop-viewer codex-chromium codex-firefox codex-desktop-app branchline-worker'
+ssh codex-dev 'systemctl --user is-active codex-desktop codex-window-manager codex-desktop-panel codex-desktop-viewer codex-chromium codex-firefox codex-desktop-app branchline-worker'
 ssh codex-dev 'loginctl show-user codex -p Linger; ss -ltn'
 ```
 
@@ -335,13 +347,19 @@ and the SSH alias configured:
 ```bash
 node hosts/codex-dev/workstation/verify-disconnect.mjs start /absolute/new-receipt.json
 node hosts/codex-dev/workstation/verify-disconnect.mjs read /absolute/new-receipt.json
+# Once the original turn completes, prove continuation in that same chat:
+node hosts/codex-dev/workstation/verify-disconnect.mjs resume /absolute/new-receipt.json
 ```
 
-It starts one verification turn, cuts its own SSH transport during the first
-command, and leaves a private receipt. Reconnect with `read` until completed;
+It starts one verification turn, cuts its own SSH transport at the first
+command-start event, and leaves a private receipt. A startup timeout is recorded
+separately and must not be reported as an intentional command-start disconnect.
+Reconnect with `read` until completed;
 inspect the receipt's remote directory and timestamps. It opens one browser tab
 and keeps screenshots as evidence. This does not power off the laptop or reboot
-the VM. The [acceptance record](../../docs/evidence/2026-12-03-codex-workstation.md)
+the VM. `resume` consumes one additional turn, preserves the original proof and
+records a separate continuation; a repeat refuses to submit another turn.
+The [acceptance record](../../docs/evidence/2026-12-05-persistent-dev-pc.md)
 states the checks actually performed.
 
 Rollback retains both profiles, account state, source projects and artifacts.
@@ -373,11 +391,94 @@ was newly installed. Skill availability does not install its external tools or
 grant service credentials. Machine-specific and infrastructure skills are
 excluded from this cohort.
 
+## Switch work between Mac and VM
+
+Use Codex's native **Hand off** / run-location control for a saved project on
+the other host. The destination must represent the same Git repository and
+relative subdirectory, with compatible history. Finish or stop the active turn
+first: this transfers chat history and Git work, not the exact running process.
+The source chat may be archived and the destination has a new chat ID.
+
+Before moving, record branch, commit and `git status --short`, save files, and
+ensure only one agent owns the checkout. Use a new destination worktree. Preserve
+any existing destination edits independently; do not rely on the app's temporary
+stash as a rollback. Native transfer includes tracked and nonignored untracked
+changes, but flattens staged/unstaged distinctions and excludes ignored files.
+Review required ignored development configuration separately; use scoped secrets
+and supported sign-in, never copy production configuration or browser cookies.
+Running services and browser sessions stay on their original host.
+
+After transfer, verify the host indicator, `hostname`, working directory, branch,
+commit, file hashes/status, previous task decisions and latest checks before
+continuing. Repeat these checks in the reverse direction. A local Mac chat using
+SSH remains a local chat. The VM's app saying **This computer** means VM116.
+
+The [current native fixture](../../docs/evidence/2026-12-05-persistent-dev-pc.md#native-handoff-supported-contract-and-blocked-fixture)
+is pending a composer/queue check. The existing Branchline checkout also has
+different Git history from the Mac source; it is not a suitable native handoff
+destination merely because its folder is called `skill-circuits`. The prepared
+Mac-history checkout is `/workspace/repos/skill-circuits-mac`, initially on
+`299-multiple-tracks` at `36d5ac3e`. Save that folder as the intended remote
+project and verify the app actually selects it: native matching can prefer the
+older same-basename project. Do not remove any existing checkout to resolve
+project selection.
+Both directions of native chat handoff remain unverified. See the
+[official guide](https://learn.chatgpt.com/docs/remote-connections#hand-off-a-chat-between-hosts).
+
+For LinkedIn Connect, which is not a Git repository, use SFTP into a **new**
+directory. A batch should first `mkdir` that exact destination, then upload an
+explicit reviewed file list; do not prefix `mkdir` with `-` (ignore errors).
+Download into a separate new local directory, compare hashes and reconcile
+edits before adopting either copy. This file-only workflow passed in both
+directions; it does not transfer a Codex chat. Retained batches and receipts are
+listed in the acceptance record. Never synchronize over the active Firefox
+extension checkout while another agent or browser owns it.
+
+## First development cohort and source access
+
+Skill Circuits uses Java 21 and its tracked Gradle wrapper. The VM Branchline
+checkout at `7fbd76a` passed all 117 unit tests using the tracked H2 test profile,
+two workers and a 1 GiB Gradle heap. The separately prepared actual Mac branch
+at `36d5ac3e` passed all 61 of its tests with the same bounded configuration.
+This does not establish the different Mac
+Boot 4 migration branch, Docker/Testcontainers E2E, LabraCore login or external
+TU Delft integrations. Use a preview matching the intended commit; a historical
+preview URL can be reassigned to another branch.
+
+LinkedIn Connect in `/workspace/repos/linkedin-connect` passed all 31 tests and
+extension lint. Firefox loads its development add-on from this directory. Its
+LinkedIn account journey awaits user sign-in; do not send invitations or messages
+as a verification step. The [remaining repository/tool inventory](../../docs/evidence/2026-12-05-workstation-inventory.md)
+records separate migration needs and Mac-only applications.
+
+GitLab access is prepared with a dedicated VM key under `/workspace/config/git-ssh`
+and `core.sshCommand` pointing to that scoped SSH config. Read only
+`skill-circuits.pub` there when authorizing it in the intended GitLab account;
+never export its private sibling. Both Mac and VM currently time out reaching
+`gitlab.ewi.tudelft.nl`; changing credentials cannot fix this reachability gap.
+After routing/service access is restored and the public key is authorized,
+verify a read with `git ls-remote origin HEAD` from the intended checkout.
+Do not silently substitute the separate `gitlab.tudelft.nl` service.
+Public GitHub HTTPS read passed; private GitHub access and push permission are
+not configured or claimed.
+
+Docker and additional language stacks are not installed speculatively. Measured
+PVE RAM and SSD headroom are tight; before enabling local container E2E, assign
+explicit development-only storage/credentials and measure a bounded run. Keep
+the existing Branchline worker and production services unchanged. Reclaiming
+other workloads or adding RAM is not part of this workstation change.
+
 ## Recovery limits
 
 The workspace lies under canonical appdata and is in the scheduled encrypted
-backup scope. No VM116 disk restore, workspace restore or authenticated Codex
-recovery is claimed. Keep the client SSH key separately; a rebuild needs an
+backup scope. An isolated restore of two nonsecret LinkedIn Connect source files
+from the verified 2026-12-04 appdata snapshot matched live bytes, UID/GID and mode.
+No full workspace, VM116 disk, browser profile or authenticated Codex recovery
+is claimed. New state created after that snapshot awaits the scheduled backup.
+Repeat this narrow check on PVE with `bash hosts/codex-dev/verify-workspace-recovery.sh`;
+it creates a new `/var/tmp/codex-dev-recovery-*` directory, retains the result,
+and never replaces live files or initiates a backup.
+Keep the client SSH key separately; a rebuild needs an
 authorized public key and renewed host-key verification. Cloud-init restores
 the runtime around retained workspace data, but the provisioner refuses an
 existing VM or orphaned directory mapping rather than replacing it.

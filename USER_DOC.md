@@ -572,9 +572,13 @@ to that remote chat later; Stop cancels work, while disconnecting does not.
 Approvals and website sign-in can still require your attention.
 
 For signed-in websites or extension tests, ask for the VM's persistent browser.
-It has a visible Firefox/Chromium desktop. Run
-`bash clients/codex-dev/open-desktop.sh` from your homelab checkout to watch or
-sign in, then close the viewer whenever you want. The Homarr Admin tile
+In Finder, open `Remote Development PC.command` in
+`/Users/rafael/Repos/dothomelab/clients/codex-dev`. It opens the VM's desktop
+through a private SSH tunnel. The taskbar identifies **VM116 / codex-dev** and
+opens Terminal, Files, VS Code, Chromium, Firefox and Codex. Keep source and
+editor work under `/workspace/repos`. The equivalent terminal command is
+`bash clients/codex-dev/open-desktop.sh` from your homelab checkout.
+Close the viewer whenever you want. The Homarr Admin tile
 **Codex desktop · SSH tunnel** also opens it while that tunnel is running.
 The visible desktop is shared, so only one agent should control it at a time;
 parallel preview tests use isolated browsers. See the
@@ -585,6 +589,26 @@ The VM also runs the full Linux ChatGPT/Codex desktop app. For its native
 Browser Use and plugin workflows, start the chat **inside that app in the VM
 viewer**; its **This computer** is the VM. Leave the VM app open when you close
 the viewer. The app's own browser has a separate sign-in from Firefox/Chromium.
+
+At home, use the LAN; away, connect the Mac to the existing homelab Tailscale
+subnet route first. VM116 does not need its own Tailscale installation. The
+launcher does not connect the VPN for you. Off-LAN and actual laptop sleep/wake
+checks remain pending; a real client-disconnect test passed.
+
+To move work, use Codex's native handoff to a compatible saved project on the
+other machine, then verify the host, branch and edits before continuing. Running
+turns, browser logins and services do not move. The prepared acceptance chat is
+currently blocked by the app's composer check, and the Branchline checkout has
+different history from the Mac repository. Follow the
+[handoff procedure](hosts/codex-dev/README.md#switch-work-between-mac-and-vm)
+to choose the correct destination and preserve ignored configuration. Native
+chat round-trip acceptance is pending; file-only SFTP round-trip passed.
+
+The [current workstation evidence](docs/evidence/2026-12-05-persistent-dev-pc.md)
+records 61 Skill Circuits tests on your copied Mac branch, 117 on the separate
+Branchline branch, and 31 LinkedIn Connect tests, plus graphical editor and
+clipboard checks, disconnect persistence, resource use and recovery limits.
+Account sign-ins and native in-app Browser Use remain user steps.
 
 ## Troubleshooting
 

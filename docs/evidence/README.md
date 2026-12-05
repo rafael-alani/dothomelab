@@ -13,6 +13,8 @@ operational authorization. Use [operations](../operations.md) for a current task
 
 - [Persistent development PC — active checkpoint, 2026-12-05](2026-12-05-persistent-dev-pc.md)
 
+- [Mac and VM116 workflow inventory — 2026-12-05](2026-12-05-workstation-inventory.md)
+
 - [Independent Codex workstation — 2026-12-03](2026-12-03-codex-workstation.md)
 
 - [Branchline migration review readiness — 2026-11-30](2026-11-30-branchline-migration-review.md)

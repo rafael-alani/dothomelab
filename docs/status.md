@@ -1,5 +1,23 @@
 # Project status
 
+Partially accepted **2026-12-05**: [Persistent remote development PC](evidence/2026-12-05-persistent-dev-pc.md)
+adds VS Code, files/terminal launchers, a labeled taskbar and seventeen portable
+personal skills to VM116. Actual remote editing, clipboard, resizing, file
+round-trip and a fresh intentional client-disconnect task plus same-chat
+continuation passed. Skill Circuits passed 61 tests on the copied Mac branch
+and 117 on its separate Branchline branch; LinkedIn Connect passed 31 and
+extension lint. Two nonsecret
+source files were restored from a verified scheduled backup with matching bytes
+and ownership. Native chat handoff, GitLab reachability/authorization, account
+journeys, off-LAN access and physical laptop sleep remain pending. The existing
+Branchline checkout has different history from the Mac source, and its stopped
+preview must not be confused with a ready preview of another revision. This is
+not complete Mac/VM parity or full workstation recovery. An unrequested PVE
+reboot interrupted the matching-source application UI check; VM116 and its
+services restarted automatically, durable files/chat history remained, and
+Chromium tabs were restored through its recovery button. The reboot cause
+remains unknown, so unattended reliability is not accepted.
+
 Verified **2026-12-03**: [Independent Codex workstation](evidence/2026-12-03-codex-workstation.md)
 connects the desktop app to VM116 over SSH and adds persistent Firefox/Chromium
 and a private graphical viewer. The official full Linux app is also installed
