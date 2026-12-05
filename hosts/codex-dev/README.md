@@ -1,8 +1,10 @@
 # Codex SSH development VM
 
 VM116 `codex-dev` is a separate Debian 13 development machine at
-`192.168.0.116`: four virtual CPUs, 8 GiB RAM and a 24 GiB thin root disk. VM101
-is untouched and remains outside this workflow. No Symphony service is needed.
+`192.168.0.116`: four virtual CPUs, 8 GiB RAM and a 200 GiB thin root disk.
+The original 24 GiB disk was expanded online on 2026-12-05 using the procedure
+below; changing the provisioner does not resize an existing VM.
+VM101 is untouched and remains outside this workflow. No Symphony service is needed.
 Branchline and Docker previews run on [CT114](../staging/branchline/README.md);
 this VM edits source and sends Git bundles over authenticated HTTPS.
 
@@ -20,11 +22,15 @@ qm guest exec 116 -- findmnt /workspace
 qm guest exec 116 -- ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
 ```
 
-The provisioner requires 90 GiB pool headroom, verifies the pinned Debian cloud
-image `20261116-2664` by SHA-512, creates the narrow directory mapping and starts
+The provisioner requires at least 90 GiB available on `rpool`, verifies the
+pinned Debian cloud image `20261116-2664` by SHA-512, creates the narrow directory mapping and starts
 the VM. It refuses another workload's guest ID and leaves an existing
 `codex-dev` VM unchanged; rerunning is not a repair or replacement operation.
 This is separate from the full homelab bootstrap and HAOS VMA restore contract.
+The headroom check is an operational minimum, not a reservation for all 200 GiB.
+The root zvol is thin-provisioned; root writes and the separate `/workspace`
+virtiofs mount consume the same SSD pool. Monitor actual pool availability rather
+than adding the free-space figures reported for those two mounts.
 
 Cloud-init installs Git, Python, tmux, Java 21, Chromium, the QEMU guest agent,
 Node `24.22.3`, bubblewrap and Codex CLI `0.171.0` through
@@ -56,6 +62,63 @@ for LXC administration. The VM has no staging Docker socket, PVE private key or
 production environment. Codex authentication is a user step: run `codex`, follow
 its sign-in flow, and verify account access before assigning an agent task.
 Installation/version checks alone do not establish authenticated Codex operation.
+
+### Grow the existing root disk online
+
+For the inspected Debian layout, `scsi0` is `/dev/sda` and `/` is ext4 on
+`/dev/sda1`. Its start sector is 262144; BIOS/EFI partitions 14 and 15 precede
+it. Reconfirm this mapping, a healthy writable filesystem, available pool space,
+working QEMU guest-agent access and idle build/cleanup jobs before any grow.
+Save `qm config 116`, `sfdisk --dump /dev/sda`, filesystem/partition UUIDs and
+service identities in a new private operator receipt outside the guest first.
+Confirm `scsi0` still maps to `rpool/data/vm-116-disk-0`; retain a task-specific
+snapshot of that zvol before growth, recording its GUID and creation time.
+The original 24 GiB measurements remain historical evidence.
+
+Run the host resize once, with an absolute size (no `+`), then inspect the
+guest's new disk size and the partition dry-run before applying it:
+
+```bash
+# PVE, after checking the saved configuration still matches:
+qm guest exec 116 -- sync -f /
+# This task-specific snapshot name must not already exist:
+zfs snapshot rpool/data/vm-116-disk-0@pre-grow-200g-20261205
+zfs list -Hp -t snapshot -o name,guid,creation,referenced,used rpool/data/vm-116-disk-0@pre-grow-200g-20261205
+qm disk resize 116 scsi0 200G
+qm guest exec 116 -- blockdev --getsize64 /dev/sda
+qm guest exec 116 -- growpart --dry-run /dev/sda 1
+# Continue only with a 214748364800-byte disk and unchanged partition starts,
+# UUIDs, and BIOS/EFI partitions; only root partition 1 may extend.
+qm guest exec 116 -- growpart /dev/sda 1
+qm guest exec 116 -- blockdev --getsize64 /dev/sda1
+qm guest exec 116 --timeout 120 -- resize2fs /dev/sda1
+qm guest exec 116 -- df -hT / /workspace
+```
+
+Stop if the guest does not see the larger disk/partition or any check differs;
+do not reboot, recreate, format, shrink or restore the old partition table as
+a fallback. This sequence keeps the root mounted and leaves `/workspace`
+unchanged. Check the original UUIDs, workspace identity, SSH, desktop/Codex,
+Branchline, application health and pool availability afterward. A 200 GiB disk
+has less usable filesystem capacity after partitioning and ext4 overhead.
+
+The config/GPT receipt is metadata; the retained zvol snapshot preserves root
+blocks. The live snapshot is crash-consistent, includes no RAM or `/workspace`,
+and is not a tested guest restore. Growth has no online inverse: restoring the
+old GPT or reducing the zvol after growth can truncate data. If a grow fails,
+retain the enlarged disk and investigate. Rolling back the whole root snapshot
+requires stopping the VM, explicit approval, and reconciling its disk/config
+size; it discards all later root writes while leaving `/workspace` at its newer
+state. Keep the snapshot until a separately reviewed retention decision.
+See the [Proxmox resize interface](https://pve.proxmox.com/pve-docs/qm.1.html),
+[growpart dry-run](https://manpages.debian.org/trixie/cloud-guest-utils/growpart.1.en.html)
+and [ext4 online resizing](https://manpages.debian.org/trixie/e2fsprogs/resize2fs.8.en.html).
+
+The 2026-12-05 grow retained the snapshot above and passed UUID, partition,
+workspace, service PID/start-time and HTTP checks without a service/VM restart.
+Its private config/GPT/readback receipts are on PVE at
+`/root/vm116-disk-expansion-20261205`; this proves the online grow, not snapshot
+restore or protection against loss of the SSD.
 
 ## Durable workspace
 
@@ -603,9 +666,12 @@ installed hook also completed successfully; no fleet backup was started.
 A later guest-agent channel failure required temporarily disabling only this
 new hook (mode0644) to preserve existing fleet backups. Fresh automatic database
 dumps are currently paused. The restore-readiness fix `1fde258` is published and
-staged on the VM but cannot replace the root helper until guest-agent access is
-repaired. Follow the [repair checkpoint](../../docs/evidence/2026-12-05-persistent-dev-pc.md#guest-agent-channel-fault-and-backup-rollback)
-before re-enabling the hook; do not reboot the VM or change privileges implicitly.
+staged on the VM. Guest-agent access has since recovered without a service
+restart, but the reviewed helper installation, single-hook dump check and
+re-enrollment still await explicit authorization. The installed helper remains
+`44e284c` and the hook remains mode0644. Follow the
+[repair checkpoint](../../docs/evidence/2026-12-05-persistent-dev-pc.md#guest-agent-channel-fault-and-backup-rollback)
+before re-enabling it; do not reboot the VM or change privileges implicitly.
 Receipts and retained paths are in the [acceptance record](../../docs/evidence/2026-12-05-persistent-dev-pc.md#development-database-recovery-and-restart).
 
 ## Recovery limits

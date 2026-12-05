@@ -11,6 +11,8 @@ operational authorization. Use [operations](../operations.md) for a current task
 
 ## Focused follow-ups
 
+- [SSD cleanup and Immich verification — 2026-12-05](2026-12-05-ssd-cleanup.md)
+
 - [Persistent development PC — active checkpoint, 2026-12-05](2026-12-05-persistent-dev-pc.md)
 
 - [Mac and VM116 workflow inventory — 2026-12-05](2026-12-05-workstation-inventory.md)

@@ -10,6 +10,7 @@ import urllib.request
 
 VMID = '116'
 IP = '192.168.0.116'
+ROOT_DISK_GIB = 200
 DATA = Path('/srv/appdata/docker/codex-dev')
 IMAGE_VERSION = '20261116-2664'
 IMAGE_SHA512 = 'e53a93ef33f828ceed0e7278c2cc2753bdc7d5098fbfae15bd64b6d878db350ea3744247763a1c8ecb6b4019a0f623c38caf6038ad6f9c357fb4e01493ddf1a3'
@@ -42,8 +43,9 @@ def main():
         raise RuntimeError('Proposed IP already responds; choose another address')
     available = int(run('zfs', 'get', '-Hp', '-o', 'value', 'available', 'rpool', capture=True))
     if available < 90 * 1024**3:
-        raise RuntimeError('Require 90 GiB pool headroom before adding this 24 GiB thin VM')
-    print('Plan: new Debian13 VM116, 4 CPUs, 8 GiB RAM, 24 GiB thin root, private .116; narrow virtiofs workspaces')
+        raise RuntimeError(f'Require 90 GiB pool headroom before adding this {ROOT_DISK_GIB} GiB thin VM')
+    print(f'Plan: new Debian13 VM116, 4 CPUs, 8 GiB RAM, {ROOT_DISK_GIB} GiB thin root, private .116; narrow virtiofs workspaces')
+    print('Thin capacity is not reserved; root and durable workspaces share rpool free space.')
     if args.dry_run:
         return
     DATA.mkdir(mode=0o750, exist_ok=True)
@@ -126,7 +128,7 @@ systemctl enable --now qemu-guest-agent
         '--net0', 'virtio=02:7A:8C:00:01:16,bridge=vmbr0,firewall=1', '--scsihw', 'virtio-scsi-single',
         '--serial0', 'socket', '--vga', 'serial0', '--agent', 'enabled=1', '--onboot', '1', '--startup', 'order=70')
     run('qm', 'set', VMID, '--scsi0', f'local-zfs:0,import-from={image},discard=on,ssd=1')
-    run('qm', 'resize', VMID, 'scsi0', '24G')
+    run('qm', 'resize', VMID, 'scsi0', f'{ROOT_DISK_GIB}G')
     run('qm', 'set', VMID, '--ide2', 'local-zfs:cloudinit', '--boot', 'order=scsi0',
         '--ipconfig0', f'ip={IP}/24,gw=192.168.0.1', '--nameserver', '192.168.0.100',
         '--cicustom', 'user=local:snippets/codex-dev-user.yaml', '--virtiofs0', 'dirid=codex-workspace,cache=auto')

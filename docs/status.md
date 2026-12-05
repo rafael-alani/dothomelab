@@ -30,11 +30,13 @@ the root-equivalent group change. App start/stop remains an operator-root task,
 including if that group change is later approved; agent-owned Docker lifecycle
 remains pending. A local isolated restore matched all 95 table counts, checksums
 and roles. The original stack restarted healthy, and the single PVE backup
-prehook is installed and ran successfully. A later guest-agent transport hang
-now blocks root management; the new hook was temporarily disabled so it cannot
-block the existing fleet backup. Fresh automatic database dumps are paused.
-The reviewed readiness fix `1fde258` is published/staged but not installed;
-repair the guest-agent channel before deploying it and re-enabling the hook.
+prehook is installed and ran successfully. A later guest-agent transport hang was repaired without a restart during
+[SSD cleanup and the 200 GiB root expansion](evidence/2026-12-05-ssd-cleanup.md).
+The new backup hook remains disabled. Automatic approval review rejected the
+prepared helper installation, scoped development-database dump and hook
+re-enablement; explicit approval for that exact repair is pending. The reviewed
+readiness fix `1fde258` remains staged, with `44e284c` installed. Fresh automatic
+database dumps stay paused until the repair succeeds and the hook is re-enabled.
 The next scheduled PBS capture of these database dumps has not happened; a
 database restore from PBS remains unproven.
 

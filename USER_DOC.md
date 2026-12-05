@@ -564,6 +564,36 @@ The operator owns [preview recipes, larger-host limits and recovery](hosts/stagi
 Only trusted development code belongs here; preview fixtures contain no production
 data. Codex account sign-in is a separate user step when rebuilding the VM.
 
+### Bring another project onto the VM
+
+Authenticate Git inside `codex-dev` for the host that actually stores the
+repository. GitLab authentication does not grant GitHub access. Connecting an
+account neither publishes missing laptop projects nor clones its repositories.
+First preserve each project's branches and local edits, then clone or transfer
+that project into a distinct folder under `/workspace/repos`. Configure its
+dependencies and development settings separately; Git does not carry ignored
+configuration or browser sign-ins.
+
+For everyday Git, worktrees and handoff, add each repository's own root folder
+as a **remote project on codex-dev**. For the copied Mac Skill Circuits history,
+choose `/workspace/repos/skill-circuits-mac`; the older saved
+`/workspace/repos/skill-circuits` project has different history. Saving the parent
+folder is not a substitute for matching repository projects during handoff.
+Remote-project commands and file edits execute on the selected host.
+See the [official remote-project guide](https://learn.chatgpt.com/docs/remote-connections#connect-to-an-ssh-host).
+
+Before relying on a newly added project, check these complete journeys:
+
+| Check | Observable success / remaining acceptance |
+|---|---|
+| Git access and identity | Fetch the intended private remote and branch; confirm the correct checkout and preserved edits. Private GitLab/GitHub access remains pending. |
+| Work on the right computer | Ask the new remote chat to report `hostname`, `pwd` and Git branch/status; all identify the intended VM checkout. |
+| Build and use the application | Make an isolated edit, run the real build/tests and use the matching application in the VM browser. Skill Circuits' four active E2E tests passed; LinkedIn account interaction remains pending. |
+| Move work between computers | Use the disposable acceptance chat for Mac → VM → Mac, then compare history, files, branch and required ignored settings. Native round-trip acceptance remains pending. |
+| Disconnect and return | Start a bounded task, sleep the laptop, reconnect and continue the same remote chat. Intentional transport-disconnect tests passed; physical sleep and off-LAN access remain pending. |
+| Keep accounts and data | Reopen the intended VM browser/app and verify sign-in and saved state. Human account steps remain pending. |
+| Recover a mistake | Restore into a separate directory or isolated database and compare contents. Two source-file restores and a local MySQL restore passed; PBS database and full profile/workspace recovery remain unproven. |
+
 ### Leave an agent working while the laptop is closed
 
 Select the **remote** `codex-dev` project in Codex and start the task there.
@@ -618,9 +648,13 @@ App start/stop remains an operator-root task even if the pending direct Docker
 access for `codex` is approved; agent-owned Docker lifecycle remains pending.
 A local isolated restore matched all 95 table counts, checksums and roles. The original stack restarted
 healthy, and the single PVE backup prehook ran successfully. A subsequent
-guest-agent channel fault now blocks root management. Only this new hook was
-temporarily disabled to avoid blocking existing homelab backups; fresh automatic
-database dumps are paused until the channel is repaired and the hook re-enabled.
+guest-agent channel fault was repaired without a restart. Only this new hook
+remains disabled while its prepared helper update, scoped database backup and
+re-enablement await explicit approval after automatic review rejected the action.
+Fresh automatic database dumps are paused until the repair succeeds. VM116 now has
+a 200 GiB SSD-backed root disk, with about 176 GiB free after the online expansion.
+Its root and durable workspace share the SSD pool; their free space is not additive.
+See the [storage and cleanup evidence](docs/evidence/2026-12-05-ssd-cleanup.md).
 The next scheduled PBS capture of this database dump has not happened; a database
 restore from PBS remains unproven. Account sign-ins and native in-app
 Browser Use remain user steps. Native handoff, GitLab reachability/authorization,
