@@ -70,7 +70,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--container', action='append', default=[], help='Exact stopped container name; repeatable')
     parser.add_argument('--prune-build-cache', nargs='?', const='5GB', choices=('5GB', '0GB'),
-                        help='Keep 5GB (default) or 0GB of unused default-builder cache on staging/production')
+                        help='Keep 5GB (default) or 0GB of unused default-builder cache on infra/staging/production')
     parser.add_argument('--apply', action='store_true', help='Default is an inspection-only plan')
     parser.add_argument('--source-archive', type=Path, help='Retained Git archive for moved read-only /opt/dothomelab config')
     args = parser.parse_args()
@@ -80,8 +80,8 @@ def main():
     host = run('hostname', '-s')
     if os.geteuid() != 0 or host not in {'apps', 'infra', 'servarr', 'staging', 'production'}:
         parser.error('Run as root through pct exec in a managed Docker guest')
-    if args.prune_build_cache and host not in {'staging', 'production'}:
-        parser.error('Build-cache cleanup is limited to staging/production')
+    if args.prune_build_cache and host not in {'infra', 'staging', 'production'}:
+        parser.error('Build-cache cleanup is limited to infra/staging/production')
     if args.source_archive and (not args.source_archive.is_absolute()
                                or not (args.source_archive / 'DEPLOYED_COMMIT').is_file()):
         parser.error('Source archive must be an absolute retained guest archive with DEPLOYED_COMMIT')

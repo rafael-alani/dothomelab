@@ -159,9 +159,10 @@ If a migration moved a read-only Git configuration, `--source-archive PATH`
 requires the missing file in a retained guest archive with `DEPLOYED_COMMIT`;
 the archive path is saved with the cleanup metadata. Missing writable data fails.
 
-CT114/115 may additionally use `--prune-build-cache` after an authorized cleanup:
-the helper takes the deployment lock and prunes unused default-builder cache to
-a 5 GB target, keeping existing images and data generations. Cache is regenerated
+CT110/114/115 may additionally use `--prune-build-cache` after an authorized cleanup:
+the helper takes its cleanup lock (and the deployment lock on CT114/115) and
+prunes unused default-builder cache to a 5 GB target, keeping all existing image
+IDs and data generations. Cache is regenerated
 by later builds. Cache shared with retained images can keep Docker's reported
 total above the target. Check disk usage after the operation; reclaimable estimates
 and ZFS free-space gains differ. Under capacity pressure, an authorized unused-cache
