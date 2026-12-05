@@ -223,16 +223,25 @@ the excluded `resolveMainClassName` task output. Attempt `-3` used an explicit
 main class via an isolated init script, retaining all compilation/resource
 task exclusions. It served the already-built clean `36d5ac3e` checkout with
 tracked test settings, in-memory H2, loopback LabraCore/mail and telemetry off.
-Only `:bootRun` executed; app startup took 16.369 seconds and observed memory
-was about 946 MB. The attempts and logs are retained in
-`/workspace/verification/skill-circuits-ui-20261205/`.
+Only `:bootRun` executed; app startup took 16.369 seconds, peak memory was
+946,991,104 bytes (about 903 MiB), and CPU time was 33 seconds. The receipt is
+`/workspace/verification/skill-circuits-ui-20261205/bounded-acceptance-20261205.json`,
+with logs beside it. Resource limits were supplied to the accepted transient
+unit; collection prevented a separate final property readback. This was not a
+limit-enforcement stress test. Network properties and the connection control
+were observed directly.
 
 Through noVNC, VM Chromium visibly rendered **Welcome to Skill Circuits!** at
 `http://127.0.0.1:18084/`. Clicking **Click here to log in** reached
 `/auth/login` and visibly returned **HTTP ERROR 404**. No credentials were
 entered. This establishes matching-source anonymous rendering and exposes the
 test-profile login gap; it does not establish login or full application parity.
-The temporary unit was stopped after this observation.
+The tracked test configuration requests the in-memory login page `/auth/login`,
+which Labradoor 1.8.1 configures as its custom form-login page, while
+`HomeController` maps GET `/login` only. HTTP readback was `/` 200,
+`/auth/login` 404 and `/login` 401. Application source was not changed to hide
+this mismatch. The temporary unit was stopped after the observation: inactive,
+dead, result success, no listener on 18084, and clean repository status.
 
 ### Retained fixture input compatibility
 
