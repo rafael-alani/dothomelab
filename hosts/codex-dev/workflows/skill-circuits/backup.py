@@ -299,7 +299,9 @@ def restore_test(directory, backup_directory, database):
             deadline = time.monotonic() + 120
             while time.monotonic() < deadline:
                 try:
-                    if query(name, 'SELECT 1', log) == '1':
+                    # The entrypoint's temporary server accepts socket queries
+                    # while init SQL runs, but keeps networking disabled.
+                    if query(name, 'SELECT @@GLOBAL.skip_networking=0', log) == '1':
                         break
                 except subprocess.SubprocessError:
                     pass

@@ -195,6 +195,40 @@ class RecoveryTests(unittest.TestCase):
         self.assertTrue((source / 'application.sql').is_file())
         self.assertTrue(json.loads((target / 'result.json').read_text())['ownedRuntimeRemoved'])
 
+    def test_restore_waits_past_temporary_socket_server_and_its_shutdown(self):
+        source = self.make_backup()
+        target = self.env / 'restore-tests/initializing'
+        probes = []
+        imported = []
+
+        def startup_query(container, sql, log):
+            self.assertFalse(imported, 'The dump must wait until initialization finishes')
+            probes.append(sql)
+            if sql == 'SELECT 1':
+                return '1'  # The temporary server already accepts socket queries.
+            self.assertEqual(sql, 'SELECT @@GLOBAL.skip_networking=0')
+            if len(probes) == 1:
+                return '0'
+            if len(probes) == 2:
+                raise subprocess.CalledProcessError(1, 'temporary-server-shutdown')
+            return '1'
+
+        def command(args, **_):
+            if args[3:5] == ['exec', '--interactive']:
+                self.assertEqual(len(probes), 3)
+                imported.append(args)
+
+        with patch.object(backup, 'require_idle_restore'), patch.object(backup.os, 'chown'), \
+             patch.object(backup, 'query', side_effect=startup_query), \
+             patch.object(backup.time, 'sleep') as sleep, \
+             patch.object(backup, 'fingerprints', return_value=self.fingerprint), \
+             patch.object(backup, 'owned_restore_exists', return_value=True), \
+             patch.object(backup.subprocess, 'run', side_effect=command):
+            result = backup.restore_test(target, source, self.database)
+        self.assertEqual(len(imported), 1)
+        self.assertEqual(sleep.call_count, 2)
+        self.assertEqual(result['status'], 'passed')
+
     def test_timed_out_launch_stops_only_verified_owned_container(self):
         source = self.make_backup()
         target = self.env / 'restore-tests/timed-out'
