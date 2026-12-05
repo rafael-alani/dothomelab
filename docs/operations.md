@@ -211,6 +211,23 @@ image loading. Keep these archives until the operator accepts the remaining
 rollback coverage and explicitly authorizes their retirement. The focused check
 is `python3 scripts/test_archive_unused_images.py`.
 
+The December 5 staging cleanup also has an exact legacy-cache retirement tool,
+`scripts/remove-legacy-gradle-caches-20261205.py`. It accepts only the twenty
+fixed anonymous Gradle volume names from the restore-verified November 24
+archive, with no general volume-prune interface. After the image cleanup has
+finished and the operator has reviewed the exact target/rollback plan, run its
+`--execute-exact-20-after-images-done` action on PVE. It takes the existing
+backup/update/staging/build locks, rechecks archive and live contents, refuses
+container/configuration/open-file consumers, preserves other volumes/images and
+container identities, and uses only non-force `docker volume rm` for those names.
+It stops at the first discrepancy and retains per-volume intent/result receipts
+under `/vault/shared/retention/ssd-cleanup-20261205/legacy-gradle-cache-cleanup`.
+Do not rerun an uncertain partial operation; reconcile its receipts first.
+Rollback recreates the recorded volume names, driver and labels, then restores
+their archived cache contents and ownership/modes; Docker creation timestamps
+are new. Keep the original archive/manifest and its verified private HDD copy.
+The focused fixture check is `python3 scripts/test_remove_legacy_gradle_caches.py`.
+
 ## Synchronize personal worker skills
 
 The [agent instruction](../AGENTS.md#personal-skill-synchronization) makes this

@@ -652,7 +652,7 @@ test enrollment. It invokes only the fixed root-owned guest helper and never
 relays arbitrary guest output into the backup journal. Absent/stopped VM or
 development database uses retained dumps/cold filesystem coverage, with an
 explicit skip; an unhealthy or mismatched running database fails the hook.
-Core bootstrap still rebuilds only its five LXCs; VM116 enrollment is an explicit
+Core bootstrap rebuilds the six managed LXCs; VM116 enrollment is an explicit
 workstation step. To undo enrollment, remove the executable bit from only this
 hook while retaining the file, helper and recovery data. New dumps are not in
 PBS until a later scheduled backup actually captures them.
