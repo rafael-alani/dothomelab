@@ -188,6 +188,13 @@ built preview, WUD rollback and custom recovery image when preparing it. An imag
 without an attributable reference is retained. Immich and its database images
 remain verification-only for the December 5 cleanup.
 
+Docker export can materialize temporary tar data inside the guest before writing
+the HDD archive. Partition a large reviewed set into small disjoint batches,
+prove their union is unchanged, and leave guest/pool headroom for each export.
+The guest export wrapper ties its child to a private input-pipe lease so stopping
+the PVE caller also cancels that owned export; never kill the Docker daemon or
+manually remove its internal temporary directories.
+
 Archives and receipts live under private HDD
 `/vault/shared/retention/docker-images-20261205/ct*-*/`. The helper checks every
 saved image config and uncompressed layer hash, compressed archive SHA-256,

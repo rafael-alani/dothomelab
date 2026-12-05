@@ -4,8 +4,13 @@ import hashlib
 import importlib.util
 import io
 import json
+import os
 from pathlib import Path
+import subprocess
+import sys
 import tarfile
+import tempfile
+import time
 import unittest
 from unittest.mock import patch
 import zlib
@@ -251,6 +256,81 @@ class ImagePlanTests(unittest.TestCase):
             cleanup.remove_images(plan, [])
         self.assertEqual(remaining, set())
         self.assertEqual(removed, image['digests'])
+
+
+class ExportLeaseTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+
+    def launch(self, seconds='30'):
+        marker = self.root / 'owned-pid'
+        child = 'import os,pathlib,sys,time; pathlib.Path(sys.argv[1]).write_text(str(os.getpid())); time.sleep(60)'
+        process = subprocess.Popen([sys.executable, '-c', cleanup.EXPORT_LEASE, seconds,
+                                    sys.executable, '-c', child, str(marker)],
+                                   stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        def finish():
+            if not process.stdin.closed:
+                process.stdin.close()
+            if process.poll() is None:
+                process.terminate()
+            process.wait(timeout=10)
+            process.stderr.close()
+        self.addCleanup(finish)
+        deadline = time.monotonic() + 5
+        while not marker.exists() and time.monotonic() < deadline and process.poll() is None:
+            time.sleep(0.01)
+        self.assertTrue(marker.exists(), 'Fixture child failed to start')
+        pid = int(marker.read_text())
+        self.assertEqual(os.getpgid(pid), pid, 'Export must own a separate process group')
+        return process, pid
+
+    def assert_exited(self, pid):
+        with self.assertRaises(ProcessLookupError):
+            os.kill(pid, 0)
+
+    def test_transport_eof_cancels_only_its_owned_export_child(self):
+        unrelated = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'], start_new_session=True)
+        def finish_unrelated():
+            if unrelated.poll() is None:
+                unrelated.terminate()
+            unrelated.wait(timeout=5)
+        self.addCleanup(finish_unrelated)
+        process, pid = self.launch()
+        process.stdin.close()
+        self.assertEqual(process.wait(timeout=10), 125)
+        self.assert_exited(pid)
+        self.assertIsNone(unrelated.poll(), 'Another process must not be signalled')
+
+    def test_guest_deadline_cancels_export_even_when_lease_stays_open(self):
+        process, pid = self.launch('1')
+        self.assertEqual(process.wait(timeout=10), 124)
+        self.assert_exited(pid)
+        self.assertFalse(process.stdin.closed)
+
+    def test_wrapper_sigterm_reaps_its_owned_child(self):
+        process, pid = self.launch()
+        process.terminate()
+        self.assertEqual(process.wait(timeout=10), 128 + 15)
+        self.assert_exited(pid)
+
+    def test_successful_export_stream_remains_clean_and_does_not_wait_for_eof(self):
+        process = subprocess.Popen([sys.executable, '-c', cleanup.EXPORT_LEASE, '30',
+                                    sys.executable, '-c', 'import sys; sys.stdout.buffer.write(b"archive bytes")'],
+                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        try:
+            self.assertEqual(process.wait(timeout=5), 0)
+            self.assertEqual(process.stdout.read(), b'archive bytes')
+            self.assertEqual(process.stderr.read(), b'')
+            self.assertFalse(process.stdin.closed)
+        finally:
+            process.stdin.close()
+            if process.poll() is None:
+                process.kill()
+                process.wait()
+            process.stdout.close()
+            process.stderr.close()
 
 
 if __name__ == '__main__':

@@ -2,6 +2,7 @@ import importlib.util
 from pathlib import Path
 import unittest
 import tempfile
+from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location('cleanup', Path(__file__).with_name('cleanup-runtime.py'))
 cleanup = importlib.util.module_from_spec(spec)
@@ -9,6 +10,12 @@ spec.loader.exec_module(cleanup)
 
 
 class CleanupTests(unittest.TestCase):
+    def test_retention_inventory_includes_images_hidden_from_default_listing(self):
+        def listing(*args):
+            return 'tagged-image\ndigest-only-image' if '--all' in args else 'tagged-image'
+        with patch.object(cleanup, 'run', side_effect=listing):
+            self.assertEqual(cleanup.images(), {'tagged-image', 'digest-only-image'})
+
     def test_reordered_mounts_are_safe_but_changed_mounts_are_not(self):
         mounts = [{'Source': '/data', 'Destination': '/db', 'RW': True},
                   {'Source': '/config', 'Destination': '/config', 'RW': False}]

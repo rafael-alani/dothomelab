@@ -22,6 +22,44 @@ FORBIDDEN = re.compile(r'immich|pg14-vchord|contentflow|droppedneedle', re.I)
 FORMAT = ('{"id":{{json .Id}},"tags":{{json .RepoTags}},'
           '"digests":{{json .RepoDigests}},"layers":{{json .RootFS.Layers}}}')
 
+# pct moves the attached command into the guest's cgroup. Killing its PVE
+# caller alone therefore does not stop docker save. The private stdin pipe is
+# a lease: caller death/closure cancels only this wrapper's child process group.
+EXPORT_LEASE = r'''
+import os, select, signal, subprocess, sys, time
+
+def cancelled(signum, frame):
+    raise SystemExit(128 + signum)
+
+signal.signal(signal.SIGTERM, cancelled)
+signal.signal(signal.SIGINT, cancelled)
+child = None
+try:
+    deadline = time.monotonic() + float(sys.argv[1])
+    child = subprocess.Popen(sys.argv[2:], stdin=subprocess.DEVNULL, start_new_session=True)
+    while child.poll() is None:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise SystemExit(124)
+        if select.select([sys.stdin], [], [], min(0.25, remaining))[0] and not os.read(0, 1):
+            raise SystemExit(125)
+    raise SystemExit(child.returncode)
+finally:
+    if child is not None and child.poll() is None:
+        try:
+            os.killpg(child.pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+        try:
+            child.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(child.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            child.wait()
+'''
+
 
 def run(*args, timeout=60):
     return subprocess.check_output(args, text=True, stderr=subprocess.DEVNULL, timeout=timeout).strip()
@@ -132,22 +170,32 @@ def guest_lock(guest_id):
 def save_images(guest_id, identifiers, path):
     with path.open('xb') as output:
         save = subprocess.Popen(['pct', 'exec', str(guest_id), '--', 'ionice', '-c', '3', 'nice', '-n', '19',
-                                 'docker', 'image', 'save', *identifiers], stdout=subprocess.PIPE,
-                                stderr=subprocess.DEVNULL)
-        compress = subprocess.Popen(['zstd', '-q', '-T1', '-3'], stdin=save.stdout, stdout=output,
-                                    stderr=subprocess.DEVNULL)
-        save.stdout.close()
+                                 'python3', '-c', EXPORT_LEASE, '7200', 'docker', 'image', 'save', *identifiers],
+                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        compress = None
         try:
+            compress = subprocess.Popen(['zstd', '-q', '-T1', '-3'], stdin=save.stdout, stdout=output,
+                                        stderr=subprocess.DEVNULL)
+            save.stdout.close()
             compress_status = compress.wait(timeout=7200)
+            if compress_status:
+                raise ValueError('Image compression failed; partial archive retained')
             save_status = save.wait(timeout=60)
-        except BaseException:
-            compress.kill()
-            save.kill()
-            compress.wait()
-            save.wait()
-            raise
-        if save_status or compress_status:
-            raise ValueError('Image export failed; partial archive retained')
+            if save_status:
+                raise ValueError('Image export failed; partial archive retained')
+        finally:
+            # Closing the lease must precede terminating pct so the guest can
+            # cancel its owned Docker client and let dockerd remove export temp.
+            save.stdin.close()
+            save.stdout.close()
+            if compress is not None and compress.poll() is None:
+                compress.kill()
+                compress.wait()
+            try:
+                save.wait(timeout=15)
+            except subprocess.TimeoutExpired:
+                save.kill()
+                save.wait()
         output.flush()
         os.fsync(output.fileno())
 

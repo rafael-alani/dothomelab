@@ -57,7 +57,7 @@ def inventory():
 
 
 def images():
-    return set(run('docker', 'image', 'ls', '--no-trunc', '-q').splitlines())
+    return set(run('docker', 'image', 'ls', '--all', '--no-trunc', '-q').splitlines())
 
 
 def same_mounts(before, after):
