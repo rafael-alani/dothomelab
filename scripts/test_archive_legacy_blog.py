@@ -50,6 +50,15 @@ class LegacyBlogTests(unittest.TestCase):
         with self.assertRaises(KeyError):
             cleanup.TARGETS['staging-branchline']
 
+    def test_guest_probe_embeds_complete_compilable_source(self):
+        patch.stopall()
+        def capture(*args):
+            self.assertEqual(args[:6], ('pct', 'exec', '114', '--', 'python3', '-c'))
+            compile(args[6], '<guest-probe>', 'exec')
+            return json.dumps(self.native)
+        with patch.object(cleanup, 'run', side_effect=capture):
+            self.assertEqual(cleanup.inspect_native(114, '/var/lib/dothomelab-staging/blog'), self.native)
+
     def test_rejects_target_symlink_mount_and_nested_escape(self):
         link = self.root / 'link'
         link.symlink_to(self.source)

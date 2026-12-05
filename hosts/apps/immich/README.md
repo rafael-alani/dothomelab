@@ -32,3 +32,41 @@ accepts writes, switching back loses those writes; reconcile or restore them
 before rollback. Successful isolated containers are removed automatically;
 their data and receipts remain until the upgrade is accepted. Failed tests are
 stopped and retained for diagnosis.
+
+## Verify retained photo copies
+
+[`verify-immich-retained-photos.py`](../../../scripts/verify-immich-retained-photos.py)
+compares every retained regular file by SHA-256 against canonical photos,
+archive files and optional managed-original roots. Run on PVE after checking the
+mounts, with low I/O/CPU priority and a private receipt directory outside all
+source trees:
+
+```sh
+ionice -c3 nice -n19 python3 scripts/verify-immich-retained-photos.py \
+  --retained /srv/appdata/docker/migration-rollback/apps-immich-20260723/current-state/old-photos-cold \
+  --target canonical=/vault/shared/media/photos \
+  --target archive=/vault/shared/archive \
+  --target managed_upload=/srv/appdata/docker/immich/upload/upload \
+  --target managed_library=/srv/appdata/docker/immich/upload/library \
+  --target managed_profile=/srv/appdata/docker/immich/upload/profile \
+  --receipt-directory /var/tmp/immich-retained-photos-review \
+  --max-seconds 7080
+```
+
+Only the receipt directory is written. For a long detached run, use a bounded
+systemd unit with `ProtectSystem=strict`, only that directory in `ReadWritePaths`,
+one CPU, 512 MiB memory and no swap; give the unit deadline a margin beyond the
+script's time budget. Progress is saved every fifteen seconds. Repeat the same
+command and receipt directory to resume: cached hashes are reused only when
+device, inode, length, mtime and ctime still match. Receipts contain aggregate
+counts and hashed path identifiers, not personal filenames.
+
+Accept content duplication only when `result.json` says `status=complete` and
+`all_regular_files_duplicated=true`, with zero unmatched files and stable final
+inventories. Symlinks, other mounts and special files are explicitly excluded;
+inspect their counts before extending the conclusion beyond regular files.
+Metadata matches, samples and a timed-out run are insufficient. Even a complete
+match proves neither backup coverage nor restoration: shared photos and archive
+are outside appdata PBS coverage, and cloud protection needs its own verified
+generation. This verifier never deletes files, creates backups, restores a
+database or authorizes retirement of recovery material.

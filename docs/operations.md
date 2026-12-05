@@ -179,6 +179,30 @@ resources may take an agent reporting cycle to disappear; preserve historical
 telemetry. Separate guest quotas from shared-pool usage when reporting capacity;
 see [the storage display explanation](../USER_DOC.md#understand-pulses-storage-display).
 
+For explicitly authorized unused-image cleanup, `scripts/archive-unused-images.py
+PLAN.json` checks one reviewed guest plan; `--apply` archives and then removes
+only its exact image IDs without force or parent pruning. The private plan lists
+ordered layers, tags/digests, protected IDs and hashes of applicable release and
+preview state files. Inspect every container, current/previous release, ready or
+built preview, WUD rollback and custom recovery image when preparing it. An image
+without an attributable reference is retained. Immich and its database images
+remain verification-only for the December 5 cleanup.
+
+Archives and receipts live under private HDD
+`/vault/shared/retention/docker-images-20261205/ct*-*/`. The helper checks every
+saved image config and uncompressed layer hash, compressed archive SHA-256,
+container identities, protected images and release metadata before removal.
+It serializes backup/update and guest deployment/build operations. Unsupported
+archive formats or changed state stop cleanup; keep partial receipts for review.
+These are same-host retention copies outside appdata PBS, not an off-host backup
+or a demonstrated clean-daemon restore. Recovery starts by checking the SHA-256
+in `verified.json`, loading `images.tar.zst` into an isolated compatible Docker
+daemon and comparing image IDs/layers against `plan.json`; restore its recorded
+tags only after review. Registry digest associations are not promised by local
+image loading. Keep these archives until the operator accepts the remaining
+rollback coverage and explicitly authorizes their retirement. The focused check
+is `python3 scripts/test_archive_unused_images.py`.
+
 ## Synchronize personal worker skills
 
 The [agent instruction](../AGENTS.md#personal-skill-synchronization) makes this

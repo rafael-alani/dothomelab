@@ -146,7 +146,7 @@ def guest_probe(environment, targets):
 def inspect_native(guest, inside):
     environment = 'staging' if guest == 114 else 'production'
     # Execute this maintained source in the guest without installing or modifying files.
-    code = Path(__file__).read_text().split("if __name__ == '__main__':")[0]
+    code = Path(__file__).read_text().rsplit("if __name__ == '__main__':", 1)[0]
     code += '\nprint(json.dumps(guest_probe(' + repr(environment) + ', ' + repr([inside]) + ')))\n'
     return json.loads(run('pct', 'exec', str(guest), '--', 'python3', '-c', code))
 
