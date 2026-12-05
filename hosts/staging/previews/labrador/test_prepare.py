@@ -1,4 +1,5 @@
 import importlib.util
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -85,6 +86,30 @@ class RecipeTests(unittest.TestCase):
         self.assertEqual(text.count('cap_drop: [ALL]'), 3)
         self.assertIn('/home/gradle/.gradle:size=16m', text)
 
+    def test_resolved_runtime_excludes_compile_only_dependencies(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / 'src/main/java').mkdir(parents=True)
+            (root / 'src/main/java/Main.java').write_text('class Main {}')
+            (root / 'build.gradle.kts').write_text('version = "1"')
+            (root / 'dependencies/core').mkdir(parents=True)
+            dependencies = [
+                {'name': 'processor.jar', 'configurations': ['annotationProcessor', 'compileClasspath']},
+                {'name': 'runtime.jar', 'configurations': ['runtimeClasspath']},
+                {'name': 'legacy.jar'},
+            ]
+            for entry in dependencies:
+                (root / 'dependencies/core' / entry['name']).write_bytes(b'jar')
+            manifest = {'coreSource': {'src/main/java/Main.java': 'hash'},
+                        'dependencies': {'core': dependencies}}
+            with patch.object(prepare, 'builder') as builder:
+                runtime = prepare.compile_app(root, root / 'output', root, 'core', manifest, 'jdk',
+                                              builder_options={'cpus': 1, 'memory': '1280m'}, javac_heap='768m')
+            self.assertEqual(runtime, ['runtime.jar', 'legacy.jar'])
+            self.assertIn('processor.jar', builder.call_args.args[2][-4])
+            self.assertIn('-J-Xmx768m', builder.call_args.args[2])
+            self.assertEqual(builder.call_args.kwargs, {'cpus': 1, 'memory': '1280m'})
+
     def test_builders_are_owned_and_removed_even_when_compilation_fails(self):
         with patch.dict(prepare.os.environ, {'BRANCHLINE_PREVIEW_ID': '123456789a-12345678'}), \
              patch.object(prepare, 'run', side_effect=RuntimeError('compile failed')) as run, \
@@ -96,6 +121,47 @@ class RecipeTests(unittest.TestCase):
             self.assertIn('--rm', args)
             self.assertEqual(stop.call_args.args[0][:4], ['docker', 'stop', '--time', '1'])
             self.assertFalse(prepare.BUILDERS)
+
+    def test_explicit_builder_bounds_reach_docker(self):
+        with patch.object(prepare, 'run') as run, patch.object(prepare.subprocess, 'run'):
+            prepare.builder('jdk', [], ['javac'], identity='vm116-fixture', cpus=1,
+                            memory='1280m', memory_swap='1280m',
+                            environment={'JAVA_TOOL_OPTIONS': '-XX:ActiveProcessorCount=1'})
+        command = run.call_args.args
+        for value in ('--cpus=1', '--memory=1280m', '--memory-swap=1280m',
+                      'JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=1'):
+            self.assertIn(value, command)
+
+    def test_schema_validation_preservation_is_opt_in(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / 'source'
+            (source / 'docker/labracore').mkdir(parents=True)
+            (source / 'end_to_end').mkdir()
+            (source / 'end_to_end/compose.yml').write_text('services: {}\n')
+            (source / 'build.gradle.kts').write_text('version = "1"\n')
+            (source / 'docker/labracore/Dockerfile').write_text('FROM old\nRUN git clone remote\nRUN apt update && apt install mysql-client -y\n')
+            (source / 'docker/labracore/application.yaml').write_text('core-validation: unchanged\n')
+            (source / 'docker/Dockerfile').write_text('FROM old\nCOPY build/libs/*.jar /var/www/skills/skills.jar\nCMD for sqlfile in /initdb.d/*; do mysql -h database -u root < "$sqlfile"; done\n')
+            original = 'spring:\n  jpa:\n    hibernate:\n      ddl-auto: validate\n'
+            (source / 'docker/application.yaml').write_text(original)
+            manifest = {'coreSha': 'fixture', 'skillsBuildContracts': [prepare.digest(source / 'build.gradle.kts')]}
+            (root / 'manifest.json').write_text(json.dumps(manifest))
+            def package(output, *_):
+                (output / 'context').mkdir(parents=True, exist_ok=True)
+            for preserve in (False, True):
+                directory = root / str(preserve)
+                env = {'BRANCHLINE_SOURCE': str(source), 'BRANCHLINE_PREVIEW_DIR': str(directory),
+                       'LABRADOR_ARTIFACTS': str(root), 'BRANCHLINE_PREVIEW_ID': 'fixture',
+                       'BRANCHLINE_SHA': 'source', 'BRANCHLINE_PORT': '18084'}
+                with patch.object(prepare, 'run'), patch.object(prepare, 'compile_app', return_value=[]), \
+                     patch.object(prepare, 'package_app', side_effect=package), patch.object(prepare, 'frontend'), \
+                     patch.object(prepare.subprocess, 'check_output', return_value='image-id'):
+                    prepare.prepare(env, manifest=manifest, prepare_runtime=False,
+                                    preserve_schema_validation=preserve)
+                expected = original if preserve else original.replace('validate', 'none')
+                self.assertEqual((directory / 'build-skills/context/docker/application.yaml').read_text(), expected)
+                self.assertEqual((source / 'docker/application.yaml').read_text(), original)
 
     def test_preview_seed_preserves_upstream_fixtures_and_source(self):
         with tempfile.TemporaryDirectory() as temporary:

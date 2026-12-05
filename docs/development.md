@@ -42,6 +42,7 @@ bash provision/verify-media-contract.sh --repository
 | Branchline previews | `python3 hosts/staging/previews/labrador/test_prepare.py`; `python3 hosts/staging/previews/labrador/test_cleanup.py`; `python3 hosts/staging/previews/labrador-migration/test_prepare.py`; `python3 hosts/staging/branchline/test_migration_runner.py`; `python3 hosts/staging/branchline/test_install_runner.py`; `node --test hosts/staging/branchline/test_gateway.mjs hosts/staging/previews/labrador-migration/test_ingress.mjs`; staging deploy/env/route tests above; real Compose build, fixture login and retained-data restart separately |
 | Codex VM116 | `python3 hosts/codex-dev/test_configure_client.py`; `python3 hosts/codex-dev/browser/test_install.py`; `python3 -m py_compile hosts/codex-dev/provision.py hosts/codex-dev/configure-client.py hosts/codex-dev/browser/install.py hosts/codex-dev/branchline/install.py`; PVE provisioner/client configurator `--dry-run`; cloud-init, virtiofs, account execution and actual MCP browser interaction verified separately |
 | VM116 persistent desktop | `python3 hosts/codex-dev/workstation/test_install.py`; `python3 clients/codex-dev/test_sync_skills.py`; `python3 -m py_compile hosts/codex-dev/workstation/*.py clients/codex-dev/sync-skills.py`; `bash -n clients/codex-dev/open-desktop.sh 'clients/codex-dev/Remote Development PC.command' hosts/codex-dev/workstation/install-desktop-app.sh hosts/codex-dev/workstation/install-editor.sh hosts/codex-dev/workstation/editor.sh hosts/codex-dev/verify-workspace-recovery.sh`; `node --check hosts/codex-dev/workstation/verify-disconnect.mjs`; actual disconnect/browser acceptance in the [runbook](../hosts/codex-dev/README.md#independent-agents-and-a-visible-desktop) |
+| VM116 Skill Circuits environment | `python3 hosts/codex-dev/workflows/skill-circuits/test_export_inputs.py`; `python3 hosts/codex-dev/workflows/skill-circuits/test_prepare.py`; `python3 hosts/staging/previews/labrador/test_prepare.py`; actual bounded build, private Compose validation, fixture UI and E2E acceptance in the [runbook](../hosts/codex-dev/README.md#first-development-cohort-and-source-access) |
 | Private Codex dashboard tile | `python3 -m unittest discover -s hosts/infra/homarr -p 'test_*.py'`; `bash -n hosts/infra/homarr/apply-managed-apps.sh`; retained SQLite backup and live `--codex-only` apply checks |
 | Production dashboard / runtime cleanup | `python3 hosts/infra/homarr/test_production_board.py`; `python3 scripts/test_cleanup_runtime.py`; Bash syntax for affected restore-test/apply scripts |
 | Obsidian blog publisher | `npm ci --prefix hosts/infra/blog-publisher`; `npm test --prefix hosts/infra/blog-publisher`; `python3 hosts/infra/blog-publisher/test_install_vault.py`; `python3 hosts/infra/blog-publisher/test_run.py`; `python3 hosts/staging/test_editorial.py`; `python3 hosts/staging/test_deploy.py` |
@@ -61,9 +62,10 @@ bash provision/verify-media-contract.sh --repository
 
 The workstation installer's 19 tests include preserving older/newer Svelte
 extension versions, installing the pinned version only when absent, and stopping
-after inventory failure or mismatched installation readback. They do not prove editor
-language-service behavior; the limited real `.svelte` visual result is recorded in
-the [desktop runbook](../hosts/codex-dev/README.md#independent-agents-and-a-visible-desktop).
+after inventory failure or mismatched installation readback. Separately, a real
+`.svelte` CSS diagnostic appeared and cleared after repair in Restricted Mode.
+Svelte compiler diagnostics are disabled in that mode; completion and debugging
+remain untested. See the [desktop runbook](../hosts/codex-dev/README.md#independent-agents-and-a-visible-desktop).
 
 Validate Compose with `docker compose --env-file <safe-env> -f <compose> config
 --quiet`. Local placeholders must never be deployed; `.env.example` may leave

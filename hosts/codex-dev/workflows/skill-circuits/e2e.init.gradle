@@ -1,0 +1,33 @@
+import org.gradle.api.tasks.JavaExec
+import org.gradle.api.tasks.testing.Test
+
+gradle.projectsEvaluated {
+    def e2e = gradle.rootProject.project(':end_to_end')
+
+    e2e.tasks.register('vm116ResolveE2e') {
+        doLast {
+            e2e.configurations.getByName('testCompileClasspath').resolve()
+            e2e.configurations.getByName('testRuntimeClasspath').resolve()
+        }
+    }
+
+    // Dependency jars contain the CLI; application classes need not be built.
+    e2e.tasks.register('vm116InstallChromium', JavaExec) {
+        classpath = e2e.configurations.getByName('runtimeClasspath')
+        mainClass.set('com.microsoft.playwright.CLI')
+        args 'install', 'chromium'
+        maxHeapSize = '256m'
+        jvmArgs '-XX:ActiveProcessorCount=1'
+        environment 'PLAYWRIGHT_SKIP_BROWSER_GC', '1'
+    }
+
+    e2e.tasks.withType(Test).configureEach {
+        maxHeapSize = '256m'
+        maxParallelForks = 1
+        forkEvery = 1
+        jvmArgs '-XX:ActiveProcessorCount=1'
+        systemProperty 'junit.jupiter.execution.parallel.enabled', 'false'
+        // Playwright.create() otherwise installs every browser during a test.
+        environment 'PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD', '1'
+    }
+}

@@ -88,9 +88,20 @@ and checks the exact pinned version after a first installation. Receipt:
 `skill-circuits-mac/frontend/src/App.svelte` through ordinary `code` visibly
 showed the VM116 window title, source syntax colors and Svelte language mode.
 The Problems panel reported no detected problems, but the workspace remained
-in Restricted Mode: this does not prove language-server diagnostics, completion
+in Restricted Mode: that empty panel alone did not prove diagnostics, completion
 or debugging. No trust setting was changed. The source remained clean and all
 seven graphical units retained their post-reboot PIDs after this check.
+
+A subsequent controlled check proved CSS diagnostics inside a `.svelte` file
+while retaining Restricted Mode. An exclusively created `VM116Acceptance.svelte`
+contained `.probe { color red; }`; the visible Problems panel reported
+`colon expected css(css-colonexpected)` at line 4, column 18. After changing it
+to `color: red`, the panel visibly cleared and the color swatch appeared. The
+owned fixture was hash-checked and removed; the checkout returned clean at the
+same HEAD. Receipt: `/workspace/verification/svelte-20261205/css-diagnostic-fixture.json`.
+Svelte compiler diagnostics are deliberately disabled by this extension in
+untrusted workspaces; completion/debugging remain untested. This check grants
+no workspace trust.
 
 After the panel-only restart, its terminal, file-manager and VS Code icons
 rendered correctly and its clock showed Europe/Amsterdam. Existing desktop,
@@ -259,11 +270,62 @@ SHA256 `44515a25b9423d6e112db8af8d8d639fc1dade8ecbd865bde3773b4653222328`.
 It supplies Core `ea7be6c322abc9f8fc7c2ee43b9266965031bf10`, whereas upstream
 Skills CI pins `918e6636`. No alternate bundle/history was found there.
 GitLab access is therefore unnecessary for an explicitly adapted `ea7be6c`
-fixture attempt; exact upstream CI reproduction remains blocked on the matching
-Core source/dependencies. VM116 still lacks Docker/Compose and uncached
+fixture attempt; exact upstream CI reproduction then lacked the matching
+Core source/dependencies. At that inspection VM116 lacked Docker/Compose and uncached
 Playwright 1.62.0/Testcontainers 1.21.3 inputs. A future isolated fixture can use
 the existing adapter and `USE_DOCKER=false` E2E runner, after stability and
 capacity are accepted. No claim of exact CI or runtime compatibility is made.
+
+### Exact Core source and Docker preparation
+
+Further read-only inspection found the exact CI Core commit
+`918e66364a2c219d117683ad2419e8106910aa13` in the Mac LabraCore Git history.
+This supersedes the earlier source-availability gap: no GitLab fetch is needed
+for that revision. Its Boot 3.5.5/SpringDoc 2.6.0/ModelMapper 3.2.4 dependencies
+differ from the retained `ea7be6c` bundle, so that bundle cannot be relabeled.
+The exact tracked source and narrowly selected private Maven JAR/POM inputs
+were exported into
+`/workspace/tools/skill-circuits/artifacts/core-918e6636-20261205-18892b79aa4e`;
+all 330 imported files were checksum-verified. Exact Core dependency resolution
+passed in 2m29s; Skills exported its actual cached graph offline in 21 seconds.
+The completed `manifest.json` has SHA256
+`1e857f5e76ccb56f1b81be93b9ef58c243623d250f16ce75a41bca16094a5e4c`:
+204 Core and 269 Skills artifacts, 254,169,273 bytes, plus 326 Core source files.
+Compile, runtime and annotation-processor membership is retained separately;
+no dependency version was substituted. Both bounded resolver units completed
+and the Skills checkout remained clean. Receipts remain beside the manifest.
+This establishes build inputs, not application runtime or E2E acceptance.
+
+Playwright 1.62.0/Testcontainers 1.21.3 preparation then completed in 81 seconds
+in a separate one-CPU/1-GiB unit with zero OOM events. Managed Chromium and
+headless-shell 151.0.7922.34 (revision 1234) passed version and shared-library
+checks at `/workspace/cache/playwright`; no extra system packages were needed.
+The maintained E2E init script preserves test selection and bounds each test
+JVM to 256 MiB with one class per fork, disabling automatic browser downloads
+during tests. The selected branch has four active E2E tests; none has run at
+this checkpoint. Receipts are under
+`/workspace/verification/skill-circuits-e2e-prep-20261205/`.
+
+Fresh capacity samples at 00:32–00:34 UTC showed 8.23–8.53 GiB available on
+PVE and 5.03–5.05 GiB in VM116, no memory pressure, and 12.68 GiB free root
+space. No new priority 0–3 host event appeared after 00:12:31. Earlier cgroup
+OOM events belonged to CT102 FlareSolverr; boot-time disk errors concerned
+vault, while the VM uses healthy rpool. This supports a bounded serial build
+trial; it does not explain the earlier reboot or accept unattended reliability.
+
+Debian Docker/CLI `26.1.5+dfsg1-9+deb13u1+b1` and Compose `2.26.1-4` were
+installed for the selected E2E workflow: six new packages, no upgrades/removals,
+and clean dpkg audit. Docker's API is Unix-only. No containers/images existed
+at the install checkpoint; eight existing workstation/worker PIDs were unchanged.
+Daemon/containerd memory was about 42 MiB; root free space 12.30 GiB and VM
+available memory 4.92 GiB. Receipts:
+`/workspace/verification/docker-20261205/install.json` and `verify.json`.
+
+Automatic approval review rejected adding `codex` to the Docker group because
+it grants persistent root-equivalent VM access. The account remains unchanged;
+user approval is pending. Root-operated preparation/testing may proceed, but
+direct Docker use by the VM agent is not configured or accepted. Do not bypass
+this rejection with a socket ACL, sudo rule, wrapper or another privilege path.
 
 ## Managed execution after disconnect
 

@@ -1,0 +1,74 @@
+// Scoped resolver only; preserve the selected build's dependency versions.
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
+import java.security.MessageDigest
+
+def inputs = new File(System.getenv('VM116_INPUTS') ?: '').canonicalFile
+if (!new File(inputs, 'input-manifest.json').isFile()) throw new GradleException('VM116_INPUTS must identify the verified input export')
+def inputManifest = new JsonSlurper().parse(new File(inputs, 'input-manifest.json'))
+def component = System.getenv('VM116_COMPONENT') ?: 'core'
+if (!(component in ['core', 'skills'])) throw new GradleException('Unknown component')
+def contract = component == 'core' ? inputManifest : new JsonSlurper().parse(new File(inputs, 'skills-contract.json'))
+def source = component == 'core' ? new File(inputs, 'core-source') : new File(contract.source)
+def buildContracts = contract[component + 'BuildContracts']
+def digest = { File f -> MessageDigest.getInstance('SHA-256').digest(f.bytes).encodeHex().toString() }
+def privateVersions = ['librador':'1.5.2', 'tudelft-api':'0.0.2-preview']
+
+gradle.projectsEvaluated {
+    def project = gradle.rootProject
+    if (project.projectDir.canonicalFile != source.canonicalFile ||
+        digest(project.file('build.gradle.kts')) != buildContracts[0]) {
+        throw new GradleException('Resolver is restricted to the selected source/build contract')
+    }
+    if (component == 'core') {
+        project.repositories.clear()
+        project.repositories.maven {
+            url = new File(inputs, 'maven').toURI()
+            content { includeGroup('nl.tudelft.labrador') }
+            metadataSources { mavenPom(); ignoreGradleMetadataRedirection() }
+        }
+        project.repositories.mavenCentral { content { excludeGroup('nl.tudelft.labrador') } }
+        privateVersions.each { artifact, version ->
+            project.dependencies.components.withModule("nl.tudelft.labrador:${artifact}") { details ->
+                if (details.id.version != version) throw new GradleException('Unexpected private dependency version')
+                details.allVariants {
+                    withFiles {
+                        removeAllFiles()
+                        addFile("${artifact}-${version}-plain.jar")
+                    }
+                }
+            }
+        }
+    } else if (!gradle.startParameter.offline) {
+        throw new GradleException('Skills export must use its existing offline repository metadata')
+    }
+    project.tasks.register('vm116ExportDependencies') {
+        doLast {
+            def destination = new File(inputs, 'dependencies/' + component)
+            def manifestFile = new File(inputs, component + '-dependencies.json')
+            if (destination.exists() || manifestFile.exists()) throw new GradleException('Preserve existing dependency export')
+            // Resolve everything before creating the export directory.
+            def entries = [:]
+            ['compileClasspath', 'runtimeClasspath', 'annotationProcessor'].each { configuration ->
+                project.configurations.getByName(configuration).resolvedConfiguration.resolvedArtifacts.each { artifact ->
+                    def checksum = digest(artifact.file)
+                    def name = checksum.take(12) + '-' + artifact.file.name
+                    if (!entries.containsKey(name)) entries[name] = [name:name, sha256:checksum,
+                        coordinate:artifact.moduleVersion.id.toString(), classifier:artifact.classifier,
+                        configurations:[], source:artifact.file]
+                    entries[name].configurations.add(configuration)
+                }
+            }
+            destination.mkdirs()
+            entries.values().each { entry ->
+                new File(destination, entry.name).bytes = entry.remove('source').bytes
+            }
+            def result = [(component + 'Sha'):contract[component + 'Sha'],
+                          (component + 'BuildContracts'):buildContracts,
+                          dependencies:[(component):entries.values().sort { it.name }]]
+            if (component == 'core') result.coreSource = inputManifest.coreSource
+            manifestFile.text = JsonOutput.prettyPrint(JsonOutput.toJson(result)) + '\n'
+            println("VM116_EXPORTED_DEPENDENCIES=" + entries.size())
+        }
+    }
+}

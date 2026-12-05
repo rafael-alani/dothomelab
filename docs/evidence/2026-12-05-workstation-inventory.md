@@ -128,7 +128,7 @@ submodule/LFS audit remains a per-project transfer step.
 | VS Code / Cursor | 1.149.0 / 3.22.12 | VS Code installed and UI accepted separately; Cursor not inventoried on VM |
 | Codex CLI | 0.143.0 | 0.171.0; managed daemon revision is separate |
 | Rust / CMake / Go | Rust/Cargo 1.98.1, CMake 4.3.4; Go absent from PATH | CMake absent; Rust/Go were not checked in this VM pass |
-| Docker / gh / Git LFS | Docker CLI 29.6.1; gh 2.96.0; daemon/LFS not established here | Docker, gh and git-lfs absent from inspected PATH |
+| Docker / gh / Git LFS | Docker CLI 29.6.1; gh 2.96.0; daemon/LFS not established here | Initially absent; Docker/CLI 26.1.5 and Compose 2.26.1 subsequently installed for Skill Circuits, currently root-operated; gh/git-lfs remain absent |
 | Search utilities | Not refreshed on Mac | Initially absent; subsequently verified packages: ripgrep **14.1.1-1+b4**, jq **1.7.1-6+deb13u4** (`jq --version` prints `jq-1.7`) |
 | Build utilities | Not refreshed on Mac | `make`, `gcc`, `g++`, `cc`, `ninja`, `pkg-config`, `autoconf`, `automake`, `libtool` absent from inspected PATH |
 

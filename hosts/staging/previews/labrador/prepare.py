@@ -21,7 +21,7 @@ import zipfile
 
 
 HERE = Path(__file__).resolve().parent
-BUILDERS = set()
+BUILDERS = {}
 ADMIN_FIXTURE = """USE labracore;
 START TRANSACTION;
 SET @preview_admin_id = (SELECT id FROM concrete_person WHERE username = 'admin1');
@@ -50,8 +50,8 @@ def preview_seed(source, directory):
 
 
 def stop_builders(*_):
-    for name in list(BUILDERS):
-        subprocess.run(['docker', 'stop', '--time', '1', name], stdout=subprocess.DEVNULL,
+    for name, docker_command in list(BUILDERS.items()):
+        subprocess.run([*docker_command, 'stop', '--time', '1', name], stdout=subprocess.DEVNULL,
                        stderr=subprocess.DEVNULL, timeout=5)
     if _:
         raise SystemExit(128 + _[0])
@@ -61,8 +61,8 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def run(*command, cwd=None):
-    subprocess.run(command, cwd=cwd, check=True)
+def run(*command, cwd=None, env=None):
+    subprocess.run(command, cwd=cwd, check=True, env=env)
 
 
 def change(text, pattern, replacement):
@@ -99,39 +99,55 @@ def manifest_bytes(main, libraries):
     return bytes(output) + b'\r\n'
 
 
-def builder(image, mounts, command, network='none', memory='2g'):
+def builder(image, mounts, command, network='none', memory='2g', cpus=2,
+            environment=None, identity=None, memory_swap=None, docker_command=('docker',), user='0:0'):
     name = 'bl-build-' + secrets.token_hex(8)
-    args = ['docker', 'run', '--rm', '--name', name, '--network', network, '--cpus=2',
+    args = [*docker_command, 'run', '--rm', '--name', name, '--network', network, '--cpus=' + str(cpus),
             '--memory=' + memory, '--pids-limit=256', '--cap-drop=ALL',
-            '--security-opt=no-new-privileges', '--user=0:0']
-    args += ['--label', 'io.branchline.preview=' + os.environ['BRANCHLINE_PREVIEW_ID']]
+            '--security-opt=no-new-privileges', '--user=' + user]
+    args += ['--label', 'io.branchline.preview=' + (identity or os.environ['BRANCHLINE_PREVIEW_ID'])]
+    if memory_swap:
+        args += ['--memory-swap=' + memory_swap]
+    for key, value in (environment or {}).items():
+        args += ['--env', key + '=' + value]
     for source, target, readonly in mounts:
         args += ['--mount', f'type=bind,source={source},target={target}' + (',readonly' if readonly else '')]
-    BUILDERS.add(name)
+    BUILDERS[name] = docker_command
     try:
         run(*args, image, *command)
     finally:
-        subprocess.run(['docker', 'stop', '--time', '1', name], stdout=subprocess.DEVNULL,
+        subprocess.run([*docker_command, 'stop', '--time', '1', name], stdout=subprocess.DEVNULL,
                        stderr=subprocess.DEVNULL, timeout=5)
-        BUILDERS.discard(name)
+        BUILDERS.pop(name, None)
 
 
-def compile_app(source, output, artifacts, app, manifest, java_image):
+def compile_app(source, output, artifacts, app, manifest, java_image, *,
+                builder_options=None, javac_heap='1024m'):
     classes = output / 'classes'
     classes.mkdir(parents=True, exist_ok=True)
     sources = sorted(source / name for name in manifest['coreSource'] if name.startswith('src/main/java/') and name.endswith('.java')) if app == 'core' else sorted((source / 'src/main/java').rglob('*.java'))
     if not sources:
         raise ValueError('No Java sources for ' + app)
-    names = [entry['name'] for entry in manifest['dependencies'][app]]
+    entries = manifest['dependencies'][app]
+    def selected(configuration):
+        return [entry['name'] for entry in entries
+                if 'configurations' not in entry or configuration in entry['configurations']]
+    names = selected('runtimeClasspath')
     source_args = ['"/source/' + str(p.relative_to(source)).replace('\\', '\\\\').replace('"', '\\"') + '"' for p in sources]
     if any('\n' in name or '\r' in name for name in source_args):
         raise ValueError('Newlines in Java source paths are not supported')
     (output / 'sources.txt').write_text('\n'.join(source_args) + '\n')
-    libraries = ':'.join('/dependencies/' + name for name in names)
+    libraries = ':'.join('/dependencies/' + name for name in selected('compileClasspath'))
+    processors = selected('annotationProcessor')
+    processor_args = []
+    if any('configurations' in entry for entry in entries):
+        processor_args = (['-processorpath', ':'.join('/dependencies/' + name for name in processors)]
+                          if processors else ['-proc:none'])
     builder(java_image, [(source, '/source', True), (output, '/output', False),
                         (artifacts / 'dependencies' / app, '/dependencies', True)],
-            ['javac', '-J-Xmx1024m', '--release', '21', '-parameters', '-Xmaxwarns', '3',
-             '-cp', libraries, '-d', '/output/classes', '@/output/sources.txt'])
+            ['javac', '-J-Xmx' + javac_heap, '--release', '21', '-parameters', '-Xmaxwarns', '3', *processor_args,
+             '-cp', libraries, '-d', '/output/classes', '@/output/sources.txt'],
+            **(builder_options or {}))
     resources = [source / name for name in manifest['coreSource'] if name.startswith('src/main/resources/')] if app == 'core' else (source / 'src/main/resources').rglob('*')
     for resource in resources:
         if resource.is_file() and not resource.name.startswith('application'):
@@ -163,7 +179,7 @@ def package_app(output, main, libraries):
                 archive.write(resource, str(resource.relative_to(output / 'classes')))
 
 
-def frontend(source, output, node_image):
+def frontend(source, output, node_image, *, builder_options=None):
     target = output / 'frontend'
     shutil.copytree(source / 'frontend', target, dirs_exist_ok=True,
                     ignore=shutil.ignore_patterns('node_modules', 'build', 'dist', '.env*', '.npmrc'))
@@ -177,8 +193,10 @@ def frontend(source, output, node_image):
     mounts = [(target, '/frontend', False), (assets, '/assets', False)]
     builder(node_image, mounts, ['npm', '--prefix', '/frontend', 'ci', '--ignore-scripts',
                                 '--no-audit', '--no-fund', '--userconfig=/dev/null',
-                                '--registry=https://registry.npmjs.org'], network='bridge')
-    builder(node_image, mounts, ['sh', '-c', 'cd /frontend && node node_modules/vite/bin/vite.js build --outDir /assets'])
+                                '--registry=https://registry.npmjs.org'], network='bridge',
+            **(builder_options or {}))
+    builder(node_image, mounts, ['sh', '-c', 'cd /frontend && node node_modules/vite/bin/vite.js build --outDir /assets'],
+            **(builder_options or {}))
     shutil.copytree(assets, output / 'classes/static', dirs_exist_ok=True)
 
 
@@ -249,9 +267,13 @@ def overlay(directory, source, port, bind, image, memory, cpus, database_image='
 '''
 
 
-def prepare(environ=os.environ, *, core_source=None, manifest=None):
+def prepare(environ=os.environ, *, core_source=None, manifest=None,
+            builder_options=None, javac_heap='1024m', image_build_options=(),
+            image_build_env=None, preserve_schema_validation=False,
+            runtime_directory=None, prepare_runtime=True, docker_command=('docker',)):
     source = Path(environ['BRANCHLINE_SOURCE']).resolve()
     directory = Path(environ['BRANCHLINE_PREVIEW_DIR']).resolve()
+    runtime = Path(runtime_directory).resolve() if runtime_directory else directory
     artifacts = Path(environ['LABRADOR_ARTIFACTS']).resolve()
     identifier = environ['BRANCHLINE_PREVIEW_ID']
     if not re.fullmatch(r'[a-z0-9][a-z0-9-]{0,80}', identifier):
@@ -265,18 +287,22 @@ def prepare(environ=os.environ, *, core_source=None, manifest=None):
     java_image = environ.get('LABRADOR_JAVA_IMAGE', 'gradle:jdk21')
     node_image = environ.get('LABRADOR_NODE_IMAGE', 'node:24-trixie-slim')
     # Pulls are explicit and precede network-disabled compilation.
-    run('docker', 'pull', java_image)
-    run('docker', 'pull', node_image)
+    run(*docker_command, 'pull', java_image)
+    run(*docker_command, 'pull', node_image)
     core = directory / 'build-core'
     skills = directory / 'build-skills'
-    for folder in [core, skills, directory / 'mysql', directory / 'seed-state']:
+    for folder in [core, skills]:
         folder.mkdir(parents=True, exist_ok=True)
-    os.chown(directory / 'mysql', 999, 999)
-    preview_seed(source, directory)
-    core_libraries = compile_app(core_source or artifacts / 'core-source', core, artifacts, 'core', manifest, java_image)
+    if prepare_runtime:
+        for folder in [runtime / 'mysql', runtime / 'seed-state']:
+            folder.mkdir(parents=True, exist_ok=True)
+        os.chown(runtime / 'mysql', 999, 999)
+        preview_seed(source, runtime)
+    options = {'builder_options': builder_options, 'javac_heap': javac_heap}
+    core_libraries = compile_app(core_source or artifacts / 'core-source', core, artifacts, 'core', manifest, java_image, **options)
     package_app(core, 'nl.tudelft.labracore.LabracoreApplication', core_libraries)
-    skills_libraries = compile_app(source, skills, artifacts, 'skills', manifest, java_image)
-    frontend(source, skills, node_image)
+    skills_libraries = compile_app(source, skills, artifacts, 'skills', manifest, java_image, **options)
+    frontend(source, skills, node_image, builder_options=builder_options)
     package_app(skills, 'nl.tudelft.skills.SkillCircuitsApplication', skills_libraries)
 
     core_image = 'branchline-labracore:' + identifier
@@ -291,7 +317,7 @@ def prepare(environ=os.environ, *, core_source=None, manifest=None):
         raise ValueError('Unsupported Docker recipe still references GitLab')
     (core / 'context/Dockerfile').write_text(core_docker)
     shutil.copy2(source / 'docker/labracore/application.yaml', core / 'context/application.yaml')
-    run('docker', 'build', '--tag', core_image, str(core / 'context'))
+    run(*docker_command, 'build', *image_build_options, '--tag', core_image, str(core / 'context'), env=image_build_env)
 
     skills_docker = (source / 'docker/Dockerfile').read_text()
     skills_docker = change(skills_docker, r'^FROM .*$', 'FROM ' + core_image)
@@ -306,17 +332,18 @@ def prepare(environ=os.environ, *, core_source=None, manifest=None):
     (skills / 'context/docker').mkdir(exist_ok=True)
     # Preserve Core validation. Only Skills has the historical MySQL boolean
     # mismatch; its preview schema remains entirely owned by Liquibase.
-    skills_config = change((source / 'docker/application.yaml').read_text(),
-                           r'^      ddl-auto: validate$', '      ddl-auto: none')
+    skills_config = (source / 'docker/application.yaml').read_text()
+    if not preserve_schema_validation:
+        skills_config = change(skills_config, r'^      ddl-auto: validate$', '      ddl-auto: none')
     (skills / 'context/docker/application.yaml').write_text(skills_config)
-    run('docker', 'build', '--tag', skills_image, str(skills / 'context'))
+    run(*docker_command, 'build', *image_build_options, '--tag', skills_image, str(skills / 'context'), env=image_build_env)
 
-    envfile = directory / 'runtime.env'
+    envfile = runtime / 'runtime.env'
     if not envfile.exists():
         descriptor = os.open(envfile, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(descriptor, 'w') as stream:
             stream.write('PREVIEW_DB_ROOT_PASSWORD=' + secrets.token_hex(24) + '\n')
-    (directory / 'compose.override.yaml').write_text(overlay(directory, source, port,
+    (directory / 'compose.override.yaml').write_text(overlay(runtime, source, port,
         environ.get('LABRADOR_BIND_IP', '127.0.0.1'), skills_image,
         environ.get('LABRADOR_APP_MEMORY', '2g'), float(environ.get('LABRADOR_APP_CPUS', '2')),
         environ.get('LABRADOR_DATABASE_IMAGE', 'mysql:9.0.1')))
@@ -325,7 +352,7 @@ def prepare(environ=os.environ, *, core_source=None, manifest=None):
         'artifactsSha256': digest(artifacts / 'manifest.json'), 'recipeSha256': digest(Path(__file__)),
         'composeSha256': digest(source / 'end_to_end/compose.yml'),
         'images': {'skills': skills_image, 'core': core_image},
-        'builderImages': {image: subprocess.check_output(['docker', 'image', 'inspect', '--format', '{{.Id}}', image], text=True).strip()
+        'builderImages': {image: subprocess.check_output([*docker_command, 'image', 'inspect', '--format', '{{.Id}}', image], text=True).strip()
                           for image in [java_image, node_image]},
     }, indent=2) + '\n')
 

@@ -269,9 +269,11 @@ profile only when absent; it preserves any existing extension version and user
 update preferences. First installation requires VS Code Marketplace access.
 Verify inventory with `/usr/local/bin/code --list-extensions --show-versions`.
 The real Skill Circuits `App.svelte` rendered with Svelte language mode and
-syntax colors. Its workspace remains in Restricted Mode; language-server,
-completion and debugging acceptance remain open. An empty Problems panel is
-not proof that those features ran.
+syntax colors. A temporary `.svelte` fixture produced a visible CSS `colon
+expected` diagnostic, which cleared after repair. Restricted Mode remained
+active; removing the owned fixture restored a clean checkout. This verifies
+basic CSS diagnostics. The installed extension disables Svelte compiler
+diagnostics in Restricted Mode; completion and debugging remain unverified.
 
 The panel clock uses Europe/Amsterdam. Taskbar launches, remote resize, editor
 save and clipboard transfer passed [current acceptance](../../docs/evidence/2026-12-05-persistent-dev-pc.md);
@@ -474,11 +476,46 @@ Do not silently substitute the separate `gitlab.tudelft.nl` service.
 Public GitHub HTTPS read passed; private GitHub access and push permission are
 not configured or claimed.
 
-Docker and additional language stacks are not installed speculatively. Measured
-PVE RAM and SSD headroom are tight; before enabling local container E2E, assign
-explicit development-only storage/credentials and measure a bounded run. Keep
-the existing Branchline worker and production services unchanged. Reclaiming
-other workloads or adding RAM is not part of this workstation change.
+Debian Docker/CLI 26.1.5 and Compose 2.26.1 are installed for the selected Skill
+Circuits E2E workflow. The API remains Unix-only and preparation is currently
+root-operated. Adding `codex` to the Docker group was rejected by automatic
+approval review as a root-equivalent privilege expansion; user approval remains
+pending. Do not substitute socket permissions or another privilege path.
+
+Measured PVE RAM and SSD headroom are tight. Build serially before starting
+the app/database, use explicit development-only storage/credentials, and measure
+each phase. The exact upstream Core source and dependency graphs are retained;
+application build and full E2E acceptance are still in progress. Keep the existing
+Branchline worker and production services unchanged. Reclaiming other workloads
+or adding RAM is not part of this workstation change.
+
+The operator helper is `hosts/codex-dev/workflows/skill-circuits/prepare.py`;
+retain its repository-relative shared adapter when installing a release. Its
+`prepare` action allocates a new environment below
+`/workspace/development/skill-circuits` with a generated `runtime.env`, MySQL
+directory (UID999), seed marker directory (UID0), and verified build-input copy.
+It refuses an existing environment. `build` makes a new snapshot of tracked
+working bytes, including edits, without ignored configuration or Git metadata;
+add intended new files to Git's index first. Source contracts and dependency
+versions must match the reviewed manifest. No application source is rewritten.
+
+`build` runs serial one-CPU/1.25-GiB containers, pins builder/database images,
+and refuses to run alongside this application. `start` rechecks the generated
+deployment policy and validates Compose quietly before starting the private
+network. Only VM loopback port 18084 is published; the database has no published
+port. The two app JVMs share a 1792-MiB container with 384-MiB heaps; MySQL is
+limited to 768 MiB. `status` reports the scoped environment; `stop` stops only
+its two containers and preserves database, seed, credentials and build history.
+There is no reset, volume deletion or pruning command. Root-operated use is
+the current path while direct Docker access awaits approval.
+
+The exact Core input export and Gradle dependency resolver are maintained beside
+the helper. `e2e.init.gradle` installs only the matching managed Chromium and
+bounds the unchanged test suite. Set `USE_DOCKER=false`, `HEADLESS=true`,
+`BROWSER_HEADLESS=true`, `BASE_URL=http://127.0.0.1:18084/` and
+`PLAYWRIGHT_BROWSERS_PATH=/workspace/cache/playwright` when running
+`:end_to_end:test` against this environment. A test pass or source-file PBS
+restore does not establish a MySQL restore; retain that recovery limitation.
 
 ## Recovery limits
 

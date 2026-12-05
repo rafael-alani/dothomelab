@@ -3,7 +3,9 @@
 Partially accepted **2026-12-05**: [Persistent remote development PC](evidence/2026-12-05-persistent-dev-pc.md)
 adds VS Code with persistent Svelte support, files/terminal launchers, a labeled
 taskbar and seventeen portable personal skills to VM116. Fresh remote skill
-discovery and explicit skill use passed. Actual remote editing, clipboard, resizing, file
+discovery and explicit skill use passed. CSS diagnostics inside Svelte files
+were visibly raised and cleared while retaining Restricted Mode. Actual remote
+editing, clipboard, resizing, file
 round-trip and a fresh intentional client-disconnect task plus same-chat
 continuation passed. Skill Circuits passed 61 tests on the copied Mac branch
 and 117 on its separate Branchline branch; LinkedIn Connect passed 31 and
@@ -21,8 +23,12 @@ remains unknown, so unattended reliability is not accepted. A subsequent bounded
 network-isolated app check visibly rendered the actual Mac revision's welcome
 page, but its login link returned 404 under the test profile. The server was
 stopped; this does not establish the logged-in workflow. The retained Core
-fixture's inputs match the adapter, but its revision differs from upstream CI;
-its runtime compatibility and full E2E suite remain untested.
+fixture's inputs match the adapter, but its revision differs from upstream CI.
+The exact upstream Core source was subsequently found in Mac Git history and
+exported for a separate bounded dependency/build attempt. Docker/Compose are
+installed; direct Docker access for `codex` awaits approval after automatic
+review rejected the root-equivalent group change. The full E2E suite remains
+untested and the exact-source build is in progress.
 
 Verified **2026-12-03**: [Independent Codex workstation](evidence/2026-12-03-codex-workstation.md)
 connects the desktop app to VM116 over SSH and adds persistent Firefox/Chromium

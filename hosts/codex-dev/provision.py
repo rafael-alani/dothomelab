@@ -98,7 +98,8 @@ systemctl enable --now qemu-guest-agent
                      'tmux', 'unzip', 'xz-utils', 'openjdk-21-jdk-headless', 'chromium', 'bubblewrap',
                      'tigervnc-standalone-server', 'openbox', 'novnc', 'websockify', 'xterm',
                      'firefox-esr', 'xdotool', 'scrot', 'xauth', 'dbus-x11', 'fonts-dejavu-core',
-                     'tint2', 'thunar', 'mousepad', 'rsync', 'ripgrep', 'jq'],
+                     'tint2', 'thunar', 'mousepad', 'rsync', 'ripgrep', 'jq',
+                     'docker.io', 'docker-cli', 'docker-compose'],
         'write_files': [
             {'path': '/usr/local/sbin/install-branchline-node', 'permissions': '0755', 'content': node_installer},
             {'path': '/usr/local/sbin/codex-dev-setup', 'permissions': '0755', 'content': setup}],
