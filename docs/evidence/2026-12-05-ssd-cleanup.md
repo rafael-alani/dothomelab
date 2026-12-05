@@ -1,39 +1,56 @@
 # SSD cleanup and Immich verification
 
-Execution checkpoint, **2026-12-05 (Europe/Amsterdam)**. The user authorized
+Cleanup results, **2026-12-05 (Europe/Amsterdam)**. The user authorized
 removing legacy staging blog copies and unused Docker storage, with Immich
 verification only. The maintained cleanup/verifier source is published on
 `codex/persistent-dev-pc` at `2ace40856fe9deb98930a8d10f22d1b89b109431`.
 The blog job and photo verifier use the identical relevant files from `6495b02`;
-image cleanup uses `2ace408`, including the verified export-cancellation fix.
+initial CT102/110/112 image cleanup used `2ace408`, including the verified
+export-cancellation fix.
+The OCI index verification correction is published at
+`280145b99b50c9d19725cd9f72447fed56da68c1` for the later Staging/Production work.
 Infra build-cache cleanup uses the published `c270f41` extension of the same
 guarded runtime helper.
-Final cleanup and verification results are still being collected.
+The three obsolete blog trees, all 419 selected image entries and twenty exact
+legacy cache volumes are removed. Final storage measurement and the reconciled
+named service checks passed, with the verifier/client limitations and existing
+application-health gaps recorded below.
 
 ## Which systems use the SSD
 
 The physical SSD is a **Samsung SSD 980 1TB**, providing the **928 GiB rpool**.
-Before cleanup its allocation was 922,194,399,232 bytes (858.86 GiB), with
-74,238,013,440 bytes (69.14 GiB) pool free. ZFS reports 92% allocated. Dataset
-availability is lower than raw pool free because ZFS reserves pool headroom.
+The consistent pre-cleanup sample at **11:40:08 CET** measured allocation of
+922,213,441,536 bytes (858.88 GiB), with 74,218,971,136 bytes (69.12 GiB)
+raw pool free and 43,376,959,488 bytes (40.40 GiB) shared dataset availability.
+ZFS reported 92% allocated. Dataset availability is lower than raw pool free
+because ZFS reserves pool headroom.
 Guest quotas and virtual disk sizes do not reserve that amount of physical SSD.
 
-| SSD consumer | Before cleanup, GiB used | Explanation |
-|---|---:|---|
-| Shared appdata | 416.74 | 397.62 live plus 19.12 snapshot-only blocks |
-| CT112 Apps root | 133.55 | 95.44 live plus 38.11 snapshot-only blocks |
-| CT114 Staging root | 119.11 | Legacy blog builds, Docker and OS; no snapshots |
-| PVE host root | 57.41 | Host system and retained operational material |
-| CT110 Infra root | 44.60 | 43.52 live plus 1.09 snapshot-only blocks |
-| CT115 Production root | 28.11 | Retained blog builds/images and OS |
-| CT102 Servarr root | 26.50 | Docker and OS |
-| ISO/template storage | 20.31 | PVE local storage |
-| VM116 Codex root disk | 8.85 | 24 GiB virtual disk; workspace is shared appdata |
-| VM104 HAOS disk | 5.38 | 32 GiB virtual disk |
-| CT113 PBS root | 1.77 | PBS datastore itself is on HDD |
+The final sample at **19:33:41–53 CET**, after all removals, measured allocation
+of **640,071,610,368 bytes (596.11 GiB, 64%)**, raw free space of **331.89 GiB**,
+and shared dataset availability of **303.15 GiB**. The observed net reduction
+is **282,141,831,168 bytes (262.77 GiB)**. This compares the same pool counter
+across the operation and includes ordinary concurrent activity; it is not an
+image-only estimate or a sum of Docker logical sizes. The pool counter moved by
+only 8.3 MiB during the twelve-second final capture. Both pools reported ONLINE.
+
+| SSD consumer | Before, GiB used | After, GiB used | Explanation |
+|---|---:|---:|---|
+| Shared appdata | 416.74 | 327.90 | Includes VM workspace and 19.12 GiB snapshot-only blocks |
+| CT112 Apps root | 133.55 | 87.13 | Includes 39.58 GiB snapshot-only blocks after cleanup |
+| CT114 Staging root | 119.11 | 37.34 | Retained previews, Docker and OS; no snapshots |
+| PVE host root | 57.41 | 57.44 | Host system and retained operational material |
+| CT110 Infra root | 44.60 | 17.30 | Includes 3.04 GiB snapshot-only blocks after cleanup |
+| CT115 Production root | 28.11 | 26.20 | Retained blog builds/images and OS |
+| CT102 Servarr root | 26.50 | 9.57 | Docker and OS |
+| ISO/template storage | 20.31 | 20.31 | PVE local storage |
+| VM116 Codex root disk | 8.85 | 8.88 | Expanded 24 → 200 GiB thin disk; workspace counted in appdata |
+| VM104 HAOS disk | 5.38 | 5.39 | 32 GiB virtual disk |
+| CT113 PBS root | 1.77 | 1.77 | PBS datastore itself is on HDD |
 
 These are ZFS dataset accounting figures, including snapshot-only blocks where
-shown; their rounded sum is not an exact pool-allocation reconciliation. VM101's
+shown; their sum is not an exact raw-pool allocation reconciliation. Parent
+datasets are excluded to avoid counting descendants twice. VM101's
 256 GiB virtual disk is a qcow2 file on HDD `/vault/data`; its attached Ubuntu ISO
 is on SSD. The four 12 TB WDC disks provide the separate `vault` HDD pool.
 VM116's original 10 GiB guest free-space display was separate from free capacity
@@ -42,10 +59,25 @@ this operation; the disk is now 200 GiB with about 176.28 GiB available inside
 the root filesystem. Root and `/workspace` draw from the same SSD pool, so their
 reported free-space figures must not be added together.
 
-The shared-appdata audit counted hardlinks once across the tree: migration
+The pre-cleanup shared-appdata audit counted hardlinks once across the tree: migration
 rollback 202.56 GiB, staging 104.32 GiB, Immich 47.25 GiB, Home Assistant
 12.66 GiB, production 9.46 GiB, Codex workspace 5.32 GiB and other applications
 16.23 GiB. Separate subtree scans can double-count cross-tree hardlinks.
+
+All sixteen original snapshot names and creation timestamps remain, plus the
+authorized VM116 pre-grow snapshot. Appdata snapshot-only use stayed 19.1155 GiB;
+CT110 increased from 1.0857 to 3.0375 GiB and CT112 from 38.1104 to 39.5846 GiB
+as deleted live blocks remained referenced by snapshots. The VM116 snapshot
+holds about 23.2 MiB of unique blocks at the final sample. No old snapshots were
+deleted. Host available memory measured about 3.87 GiB out of 62.64 GiB; VM116
+remains at four vCPUs and 8 GiB RAM.
+
+Private baseline/final measurements and the read-only recipe were retained at
+`/vault/shared/retention/ssd-cleanup-20261205/final-storage` with full destination
+readback. `after.json` SHA-256 is
+`58a2724c3c657504a7894c157f5cd240b37d5fbc794d7d8aab9693ddc482518b`;
+the three-file `checksums.json` SHA-256 is
+`fb6ab4a0cabc9ffa76d61e9e80e769807545ef3342b8ce67b2a138311c58a144`.
 
 ## Staging cleanup
 
@@ -84,8 +116,11 @@ The final 41,834,178,560-byte archive passed comparison and SHA-256
 After asynchronous ZFS frees settled, the combined CT114-root/appdata reduction
 was **156.51 GiB**; source tree accounting had totaled 158.58 GiB. Dataset deltas
 include small ordinary writes and differ from summed per-directory accounting.
-All eleven appdata and two CT112 snapshots retained identical names, creation
-times and usage; snapshot-only totals stayed 19.1155 and 38.1109 GiB respectively.
+Within the blog-removal comparison window, all eleven appdata and two CT112
+snapshots retained identical names, creation times and usage; snapshot-only
+totals stayed 19.1155 and 38.1109 GiB respectively. The earlier 11:40 baseline
+for CT112 was 38.1104 GiB. These are separate checkpoints, so the later
+unchanged comparison must not be presented as exact equality with 11:40.
 Postchecks passed Pulse coverage, unchanged Homarr staging board, both blog
 origins, ten blog probes, fourteen scrape targets, three dashboards and two
 datasources. Loki's earlier 503 returned to 200 without an intervention.
@@ -111,9 +146,21 @@ appdata: running preview data, immutable editorial/review inputs, active runner
 state, referenced artifact bundles and protected recovery material. No further
 large detached cache was identified. Twenty detached legacy Gradle volumes total
 only 1.61 MiB of allocation (Docker reports 2.053 MB logical); their files match
-the retained restore-verified archive. They remain outside the selected
-image/build-cache cleanup, along with two small cancelled-preview diagnostic
-directories. No volumes were pruned. Safe ownership evidence is retained at
+the retained restore-verified archive. An exact-name retirement helper is
+published at `0d3cb49f109698c337637024881257f3950f88a8`, with fifteen passing
+fixtures and independent review of its consumer/mount guards. All twenty were
+removed after image completion and fresh live checks, finishing at
+**19:32:15 CET**. The bounded unit exited successfully and became inactive.
+All 46 receipt/archive files passed checksum readback; before/after continuity
+receipts are byte-identical for containers, images, other volumes and deployment
+state. The original archive/manifest and prepared rollback plan remain.
+Private evidence is under
+`/vault/shared/retention/ssd-cleanup-20261205/legacy-gradle-cache-cleanup`;
+its `checksums.json` SHA-256 is
+`fbe5876d1b1cf629a905fc013a6ca6fdbf3dc7aa2e83b9f86aaa91694b209907`.
+Only exact non-force volume removals were used. Two small cancelled-preview
+diagnostic directories remain retained.
+Safe ownership evidence is retained at
 `/vault/shared/retention/ssd-cleanup-20261205/staging-retained-owners.json`, SHA-256
 `83a31d26b6114d595f85d298e54b37f2909d720c9cbbe3e8ffb8abae18b06ed5`.
 
@@ -139,11 +186,78 @@ immediate predecessor 3.5.0 (`cfcdce2fcc9b…`), last journal-proven healthy
 checkpoint reference and join the same verified archival procedure. PostgreSQL,
 Valkey, all data and the unhealthy current container are preserved. Keeping an
 image does not establish that its database downgrade would be compatible.
-The combined disjoint selection is **419 image entries across guests**.
-CT102 completed all eight batches: **118 removed, 38 retained**, with verified
-archives and unchanged container identities. The remaining 301 selected entries
-are still being processed at this checkpoint. The final pool measurement waits
-until all image exports and temporary Docker data have settled.
+All **419 selected image entries across guests** completed at **19:15:30 CET**.
+The first 340 completed at 18:33:28 CET; fresh inventory checks and three
+maintained dry-runs passed before the additional 79 entries were processed.
+Every completed batch has a verified archive and passed its final exact-image,
+protected-image and runtime checks. The final cross-guest audit passed: all
+284 retained image IDs, tags, registry digests and ordered layers match the
+original inventory, including all 25 protected Immich-related records.
+
+| Guest | Before | Removed | Retained |
+|---|---:|---:|---:|
+| CT102 Servarr | 156 | 118 | 38 |
+| CT110 Infra | 139 | 79 | 60 |
+| CT112 Apps | 186 | 85 | 101 |
+| CT114 Staging | 216 | 136 | 80 |
+| CT115 Production | 6 | 1 | 5 |
+| **Total guest-image entries** | **703** | **419** | **284** |
+
+Docker still labels the following retained image storage as reclaimable. These
+figures include required rollback, preview, manual/custom recovery, unattributed
+and Immich-related images; they were deliberately protected, not selected for
+deletion. They are Docker logical accounting, not additional physical SSD space
+that this operation promises to release.
+
+| Guest | Retained image count | Docker-reported reclaimable images |
+|---|---:|---:|
+| CT102 | 38 | 6.069 GB |
+| CT110 | 60 | 8.150 GB |
+| CT112 | 101 | 47.580 GB |
+| CT114 | 80 | 8.674 GB |
+| CT115 | 5 | 8.146 GB |
+
+Staging now has zero Docker volumes and zero build cache. Other guests' small
+volumes remain outside the selected staging-cache retirement: CT102 ten
+(1.581 MB), CT110 three (15.4 MB), and CT112 fourteen (1.503 MB, two active).
+No generic volume prune was run. Build cache is zero elsewhere except CT112's
+149.7 MB, which remains untouched under the Immich verification-only boundary
+(Docker currently reports only 475 bytes reclaimable there).
+
+CT114's earlier export stopped before removal after a verifier format mismatch,
+described below. The final pool measurement follows export cleanup and the
+separately guarded twenty-volume cache retirement.
+
+There are **39 verified recovery archives**, totaling **63,697,154,593 bytes**
+(59.32 GiB), plus two retained diagnostic archives. The final private index at
+`/vault/shared/retention/docker-images-20261205/index.json` passed readback with
+SHA-256 `74406af3439476f38a68920aadfd72bad81da44320c42cad64e4c9f40121cc46`.
+It records archive/receipt paths and hashes, ownership and retirement conditions.
+Finalization checked the retained per-batch evidence; it did not repeat a full
+read of every archive body or load them into an empty Docker daemon.
+
+**125 original containers retained their IDs, images and restart counts.**
+Their final start timestamps predate the original inventory; the per-batch
+start-time comparisons also passed. The original 126th was CT110's scheduled
+`obsidian-sync-proton-drive-run-5992351a6ab4`, a temporary `docker compose run
+--rm` helper. It remained present in every CT110 batch baseline through
+16:59:39 CET, then its independent Proton cycle completed successfully by
+18:56:09 CET. All four success-cycle markers agree, the parent job exited zero,
+and the live runner uses the expected automatic removal. Its image remains
+unchanged. The Docker event buffer no longer contains the exact child-exit
+event, so that timestamp is not claimed. The initial missing-container
+observation is retained alongside reconciliation SHA-256
+`e93856bb7f9bffd7489970dbcfdfc9dcc2a9e4065249547bf8faaf320f5b6f0a`.
+Storyteller's separately described health change remains the known exception;
+cleanup did not intentionally restart a container.
+
+An independent audit found no owned cleanup/coordinator/watcher/export or guest
+lock processes, active cleanup units, or cleanup timers. Private receipt
+`runtime-cleanup-final.json` has SHA-256
+`c891d49d63c74a028f83701ad7b9094fe563ee3ba52735ae2fb1f6a8f03b9379`.
+Its collector initially stopped because `systemctl list-unit-files` returns
+one for an empty matching set; only that expected-empty return-code handling
+was corrected. The original attempt and diagnostic receipt are retained.
 
 The helper saves exact IDs to private HDD archives, checks image config identity,
 every uncompressed layer hash and the compressed archive checksum, then removes
@@ -168,6 +282,49 @@ at most 6 GiB summed logical image size. Two reviewed old SnapOtter images are
 singletons of about 8 GB, requiring at least 16 GiB guest and dataset headroom.
 The original and batch selections are retained privately; no broad Docker prune
 or manual deletion of Docker's internal directories was used.
+
+CT114's first batch exported and compressed successfully but failed the original
+verifier's assumption that a selected image ID is always a configuration digest.
+Its 25 selected IDs are OCI indexes pointing to runtime manifests and BuildKit
+attestations; some share configurations, giving twenty Docker compatibility
+manifest rows. The 700,785,106-byte archive remains at
+`docker-images-20261205/ct114-85hdevbs/images.tar.zst`; its zstd frame check passed.
+No verification/completion receipt or image deletion occurred, and all 216
+CT114 images remained. The corrected verifier follows the entire selected
+index/manifest/config/layer graph, including BuildKit attestations, checking
+descriptor sizes/digests and ordered uncompressed runtime-layer hashes. It
+rejects incomplete graphs, cycles, ambiguous runtimes and unsupported formats.
+All 36 focused tests passed on Mac and Linux. A read-only check of the actual
+retained archive then passed for **25 roots and 224 files**, in 14.7 seconds
+with 40.3 MiB peak memory. Archive SHA-256:
+`082d1806d5f1725ea971d5de7c611e42ccad684fa07f32701067ed4f9c50dbd4`.
+Proof and safe classification of all remaining Staging/Production selected IDs
+are retained under `docker-images-20261205/oci-index-verifier-review-tndeyo5w`.
+Independent review found no blocking issue. The correction was published as
+`280145b99b50c9d19725cd9f72447fed56da68c1`, with helper SHA-256
+`a71925feed4d45d909b13c1dc884a27cdc5e554e97063eea3a2b524e89b78e1a`.
+The initial CT114 retry used its unchanged plans on that release; the later
+CT114/115/Paperless extra phase also used it. Completed selections and protected
+images were not reclassified. This check proves archive integrity,
+not an isolated Docker-load restore.
+
+At the later 79-image phase, one CT114 attempt stopped before archive creation
+or removal. Its 18:35:34–35 CET preflight overlapped the normal staging poller's
+18:35:30–37 run, which holds the same deployment lock. The original error text
+identified only `ValueError`; the measured overlap, source lock ownership and
+subsequent unchanged validation support deployment-lock contention. After the
+poller completed, the maintained dry-run passed for the same 68 selected and
+80 protected images, and the unchanged operation resumed under fresh locks.
+No guard was relaxed and no service interrupted. The private contention
+receipt is `docker-images-20261205/extra-plans-20261205/preflight-contention.json`,
+SHA-256 `4c392a78c6d182e675a56948809882bb3d4be3b43f40d3bd0fbf57285f977597`.
+The second preflight at 18:40:04–05 CET also overlapped a poller run
+(18:40:00.204–08.081). An identical bounded-unit dry-run passed afterward.
+The live timer is `OnUnitInactiveUSec=2min`, recorded in
+`extra-plans-20261205/poller-timer-proof.json`, SHA-256
+`0d058bb2453a029c2d0be8e37fb18e69e9f2377da47a3e18b1950b4ddd874591`.
+Launching promptly after a successful poller completion resolved the contention;
+the timer, locks and selected plans were unchanged.
 
 ## Immich verification only
 
@@ -235,6 +392,12 @@ crash-consistent root-disk copy, with no RAM or `/workspace` contents. A rollbac
 would require an explicitly authorized VM stop and discard later root writes;
 restoring the old GPT or shrinking the live disk is not a safe inverse.
 
+A later noVNC check of the actual Thunar window initially showed its cached
+10.1 GiB value. Reloading alone did not update it; navigating Home and back to
+File System visibly changed the root status bar to **176.3 GiB free**. The
+sidebar was temporarily hidden to read that status in the narrow viewer, then
+restored. No guest or file-manager restart was used.
+
 PVE added resize-time/identity metadata when writing the new disk size. The
 strict config guard stopped for review before partition changes; installed PVE
 code confirmed those fields, with all other config unchanged. QEMU PID39337,
@@ -293,6 +456,60 @@ PBS remain separate acceptance work. Keep the retained helper/dump for rollback
 until a reviewed retirement; disable only this hook before restoring its old
 helper if that rollback becomes necessary.
 
+A private HDD audit copy now retains 18 management, disk-growth/config/GPT and
+backup-verification files (57,162 bytes) under
+`/vault/shared/retention/ssd-cleanup-20261205/vm116-verification`. Every destination
+byte count and SHA-256 matched; directories are root0700 and files root0600.
+Its `checksums.json` SHA-256 is
+`8b543ae585ed00bc4bd293ec0f86c4b01a4e32021c5c4b454d72279bd7f52d8c`.
+Original receipts remain. This is evidence retention, not a backup of the VM
+disk, database, workspace or account credentials; none of those contents were
+copied into this audit directory.
+
+## Final health and dashboard checks
+
+After all twenty volume removals, the reviewed verification unit and its narrow
+follow-up confirmed:
+
+- Pulse inventory coverage for CT102/110/112/114/115 and their Docker resources.
+- Homarr staging check: no row changes, seven managed apps.
+- Shared monitoring: fresh fleet metrics, dashboards, datasources and rules,
+  plus the authorized unique 404 probe arriving in Loki.
+- Both native blog units active and both origins returning 200; all ten
+  content/TLS probes and fourteen scrape targets were one.
+- VM116 guest-agent ping, viewer port6080 and Skill Circuits port18084 passed.
+  Root available space was 189,274,705,920 bytes (176.28 GiB); workspace
+  availability was 325,500,403,712 bytes (303.15 GiB), sharing the SSD pool.
+
+The original raw verifier failures are preserved rather than relabeled as
+passes. Pulse's standalone script requires literal `rcourtman/pulse:latest`,
+while the unchanged runtime uses the equivalent `docker.io/rcourtman/pulse:latest`.
+The separately checked image ID/canonical tag, running/healthy state, Compose
+project/WUD settings, direct/private HTTPS endpoints and canonical appdata
+ownership (1000:1000, mode700) all passed. The Infra wrapper initially looked
+for `/root/.env` inside the guest, while the canonical dotenv is on PVE; its
+default expectation of three DDNS domains was also stale. The corrected
+invocation supplied only the PVE-declared one-domain set and nonsecret optional
+GPT flag, and passed. No service/configuration change was needed.
+
+The public production URL returned 200 to ordinary curl but 403 to default
+Python urllib through Cloudflare. Native origins and the maintained probes
+passed. This is a client-dependent limitation; the specific Cloudflare rule
+was not established or changed. These checks do not prove every client or
+authenticated user journey, nor a uniformly healthy fleet: Storyteller and
+the previously unhealthy Paperless remain separate gaps.
+
+Both owned cache-cleanup and final-health units ended inactive/dead with PID0
+and success. All 69 files across cleanup, health and follow-up evidence passed
+checksum and private-mode readback. Under
+`/vault/shared/retention/ssd-cleanup-20261205`:
+
+| Receipt | SHA-256 |
+|---|---|
+| `final-health/checksums.json` | `93092994cf9adca32195164217271aab11e68f3f1da0bfceb37d8f77c64351eb` |
+| `final-health-followup/checksums.json` | `fcefafb561c060284b60de6c6222f02f10718655bd74fdca5642ba5d533609b1` |
+| `final-readback-20261205.json` | `fc2406b7d52ebf684d40fb7655bbaadbbf1236096be5393e506b0147b04c22fe` |
+
 ## Storyteller health drift
 
 Storyteller was healthy in the initial inventory and became unhealthy during
@@ -323,7 +540,20 @@ permissions; both destination hashes matched. Manifest SHA-256:
 
 ## Retention and validation limits
 
-The homelab operator owns the new private HDD rollback copies beneath
+The homelab operator owns the retained task artifacts. No successful temporary
+application containers were created by this cleanup; the archive/export units
+are checked for completion separately. Retention is deliberate:
+
+| Artifact | Reason and retirement condition |
+|---|---|
+| Blog/image HDD archives and their plans/receipts | Verified rollback content; keep until cleanup and remaining recovery coverage are accepted, then require explicit retirement authorization. |
+| VM116 `pre-grow-200g-20261205` root snapshot and `/root/vm116-disk-expansion-20261205` receipts | Root expansion rollback/audit; keep until the expansion and a replacement recovery path are accepted. Snapshot rollback requires a separately authorized VM stop. |
+| Guest `retained-before-1fde258-20261205` and PVE `/root/vm116-backup-repair-20261205` | Previous helper/marker and installation proof; keep until the new helper and scheduled-hook behavior are accepted. Previous logical dumps remain recovery data; deleting them requires separate authorization. |
+| Immich verification evidence plus `/var/tmp/immich-photo-verify-20261205-ye8hzenl` | Reproducible file/hash audit; the original cache can be retired after acceptance of its checksum-verified HDD evidence copy. No Immich source/recovery data is selected. |
+| Image sample, lease test, interrupted zero-byte export, failed CT114 archive and OCI regression proof, named in the image archive index | Export-format/cancellation diagnostics; retire only after the completed archive evidence supersedes them and cleanup acceptance is recorded. |
+| `/root/dothomelab-cleanup-plans-20261205` and `/root/dothomelab-cleanup-releases` | Reproduce the exact selection and helper version; retain through cleanup acceptance and consolidate only after their HDD/Git recovery references are verified. |
+
+The private HDD rollback copies live beneath
 `/vault/shared/retention/ssd-cleanup-20261205/blog-staging-verified` and
 `/vault/shared/retention/docker-images-20261205`. Keep them until cleanup and
 remaining rollback coverage are accepted and their retirement is explicitly
@@ -333,8 +563,9 @@ against live source bytes before deletion. Image archive content verification is
 not a demonstrated restore into an empty Docker daemon.
 
 Focused checks passed: 12 blog tests on Linux (including an actual tar
-archive/compare/extract round trip), 25 image tests on Mac and Linux, four runtime
-cleanup tests, seven photo verification tests and documentation link checks.
+archive/compare/extract round trip), 36 image tests on Mac and Linux, fifteen
+legacy-cache tests on Mac and Linux, four runtime cleanup tests, seven photo
+verification tests and documentation link checks.
 A fresh complete image inventory also confirmed all 216 CT114 image IDs survived
 build-cache cleanup. A real 31 MB Docker OCI export
 passed config/layer verification with unchanged container identities. Its
@@ -342,8 +573,9 @@ temporary receipt/archive is retained under
 `/vault/shared/retention/docker-image-verify-l97aba11` until the production-sized
 archives supersede this diagnostic copy.
 
-Paperless-ngx was already unhealthy before cleanup. Final service/Pulse/Homarr
-checks and actual SSD gains remain pending here until the jobs complete.
+Paperless-ngx was already unhealthy before cleanup. Storage measurement and
+the reconciled checks above are complete; the recorded health/client/verifier
+limitations remain.
 The canonical checkout contains the published helper revision; the pre-cleanup
 Git recovery ref is `codex/recovery-pre-ssd-cleanup-20261205` at `77c841f`.
 Inspect it in a separate worktree rather than resetting an active dirty checkout.

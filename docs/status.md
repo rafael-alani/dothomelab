@@ -1,5 +1,18 @@
 # Project status
 
+Completed **2026-12-05**: [selected SSD cleanup and Immich verification](evidence/2026-12-05-ssd-cleanup.md)
+removed three obsolete staging blog trees, 419 reviewed Docker image entries
+and twenty archived Gradle cache volumes. Net SSD allocation fell 262.77 GiB,
+from 92% to 64%; shared dataset availability rose from 40.40 to 303.15 GiB.
+All 284 retained image records match, including 25 protected Immich records;
+all 42,146 inspected old-photo files matched retained content without removal.
+The 125 remaining original containers were unchanged; a scheduled Proton helper
+completed normally. Existing snapshots and verified HDD rollback archives remain.
+Final dashboard, monitoring, native-origin and VM116 checks passed after
+reconciling verifier assumptions. The report retains the raw verifier failures,
+client-dependent public HTTPS 403, pre-existing Paperless fault and Storyteller
+health drift whose proposed restart still awaits explicit approval.
+
 Partially accepted **2026-12-05**: [Persistent remote development PC](evidence/2026-12-05-persistent-dev-pc.md)
 adds VS Code with persistent Svelte support, files/terminal launchers, a labeled
 taskbar and seventeen portable personal skills to VM116. Fresh remote skill
