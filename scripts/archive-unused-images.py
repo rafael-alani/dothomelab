@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """PVE: archive and remove an explicitly reviewed list of unused Docker images."""
 import argparse
+import base64
 from contextlib import ExitStack, contextmanager
 import fcntl
 import hashlib
@@ -200,9 +201,121 @@ def save_images(guest_id, identifiers, path):
         os.fsync(output.fileno())
 
 
+OCI_INDEX = 'application/vnd.oci.image.index.v1+json'
+OCI_MANIFEST = 'application/vnd.oci.image.manifest.v1+json'
+OCI_CONFIG = 'application/vnd.oci.image.config.v1+json'
+OCI_EMPTY = 'application/vnd.oci.empty.v1+json'
+OCI_ATTESTATION = 'application/vnd.docker.attestation.manifest.v1+json'
+OCI_LAYERS = {'application/vnd.oci.image.layer.v1.tar': False,
+              'application/vnd.oci.image.layer.v1.tar+gzip': True}
+
+
+def verify_oci_roots(hashes, sizes, diff_ids, documents, compressed, wanted):
+    """Resolve selected index/manifest IDs through their complete, local blob graphs."""
+    def descriptor(record, media_types):
+        digest, size = record.get('digest', ''), record.get('size')
+        if (not ID.fullmatch(digest) or type(size) is not int or size < 0
+                or record.get('mediaType') not in media_types):
+            raise ValueError('Unsupported or invalid OCI descriptor')
+        name = 'blobs/sha256/' + digest[7:]
+        if hashes.get(name) != digest[7:] or sizes.get(name) != size:
+            raise ValueError('OCI descriptor blob missing or size mismatch')
+        if 'data' in record:
+            data = base64.b64decode(record['data'], validate=True)
+            if len(data) != size or hashlib.sha256(data).hexdigest() != digest[7:]:
+                raise ValueError('OCI inline descriptor data mismatch')
+        return name
+
+    def document(record, media_types):
+        name = descriptor(record, media_types)
+        value = documents.get(name)
+        if not isinstance(value, dict):
+            raise ValueError('OCI descriptor omits bounded JSON metadata')
+        return name, value
+
+    configs = {}
+    for identifier, expected in wanted.items():
+        root_name = 'blobs/sha256/' + identifier
+        root = documents.get(root_name, {})
+        runtime, attestations = {}, []
+
+        def visit(record, ancestors=()):
+            name, value = document(record, {OCI_INDEX, OCI_MANIFEST})
+            if name in ancestors or len(ancestors) >= 16:
+                raise ValueError('Cyclic or excessive OCI graph depth')
+            if value.get('schemaVersion') != 2 or value.get('mediaType') != record['mediaType']:
+                raise ValueError('OCI manifest type mismatch')
+            if record['mediaType'] == OCI_INDEX:
+                children = value.get('manifests')
+                if not isinstance(children, list) or not children:
+                    raise ValueError('Empty OCI index')
+                for child in children:
+                    visit(child, ancestors + (name,))
+                return
+            config_record = value['config']
+            layers = value['layers']
+            annotations = record.get('annotations', {})
+            if annotations.get('vnd.docker.reference.type') == 'attestation-manifest':
+                # Only the observed BuildKit artifact form is supported. It
+                # cannot satisfy the runnable image's filesystem identity.
+                _, config = document(config_record, {OCI_EMPTY})
+                if (record.get('platform') != {'architecture': 'unknown', 'os': 'unknown'}
+                        or value.get('artifactType') != OCI_ATTESTATION or config
+                        or config_record['digest'] != 'sha256:' + hashlib.sha256(b'{}').hexdigest()):
+                    raise ValueError('Unsupported OCI attestation config')
+                subject = value['subject']
+                descriptor(subject, {OCI_MANIFEST})
+                if subject['digest'] != annotations.get('vnd.docker.reference.digest'):
+                    raise ValueError('OCI attestation subject mismatch')
+                if not layers:
+                    raise ValueError('Empty OCI attestation')
+                for layer in layers:
+                    descriptor(layer, {'application/vnd.in-toto+json'})
+                attestations.append(subject['digest'])
+                return
+            if value.get('artifactType') or value.get('subject') or annotations:
+                raise ValueError('Unsupported OCI runtime manifest metadata')
+            config_name, config = document(config_record, {OCI_CONFIG})
+            if config.get('rootfs', {}).get('type') != 'layers':
+                raise ValueError('Invalid OCI runtime filesystem')
+            paths = [descriptor(layer, OCI_LAYERS) for layer in layers]
+            if any(compressed[path] != OCI_LAYERS[layer['mediaType']] for path, layer in zip(paths, layers)):
+                raise ValueError('OCI layer compression type mismatch')
+            actual = [diff_ids[path] for path in paths]
+            if config['rootfs'].get('diff_ids') != actual:
+                raise ValueError('Uncompressed layer checksum mismatch')
+            if actual != expected['layers']:
+                raise ValueError('Image filesystem identity mismatch')
+            platform = record.get('platform')
+            if platform and any(platform.get(key) != config.get(key) for key in ('architecture', 'os')):
+                raise ValueError('OCI runtime platform mismatch')
+            runtime[record['digest']] = (hashes[config_name], actual)
+
+        visit({'mediaType': root.get('mediaType'), 'digest': 'sha256:' + identifier,
+               'size': sizes.get(root_name)})
+        if len(runtime) != 1 or any(subject not in runtime for subject in attestations):
+            raise ValueError('Ambiguous runtime or unrelated OCI attestation')
+        config_id, layers = next(iter(runtime.values()))
+        configs[config_id] = layers
+
+    index = documents.get('index.json', {})
+    if index.get('schemaVersion') != 2 or index.get('mediaType') != OCI_INDEX:
+        raise ValueError('Archive omits OCI root index')
+    roots = set()
+    for record in index.get('manifests', []):
+        name, value = document(record, {OCI_INDEX, OCI_MANIFEST})
+        identifier = hashes[name]
+        if identifier not in wanted or value.get('mediaType') != record['mediaType']:
+            raise ValueError('Unexpected archived OCI root')
+        roots.add(identifier)
+    if roots != set(wanted):
+        raise ValueError('Archive index omits selected images')
+    return configs
+
+
 def verify_tar(stream, expected):
     """Verify every blob plus image config and layer identities, without extraction."""
-    hashes, diff_ids, configs, manifest = {}, {}, {}, None
+    hashes, sizes, diff_ids, documents, compressed, configs, manifest = {}, {}, {}, {}, {}, {}, None
     wanted = {row['id'].removeprefix('sha256:'): row for row in expected}
     with tarfile.open(fileobj=stream, mode='r|') as archive:
         for member in archive:
@@ -239,33 +352,54 @@ def verify_tar(stream, expected):
             if decompressor is not None and (not decompressor.eof or decompressor.unused_data):
                 raise ValueError('Incomplete or trailing compressed layer data')
             hashes[name] = digest.hexdigest()
+            sizes[name] = member.size
             diff_ids[name] = 'sha256:' + expanded.hexdigest()
+            compressed[name] = decompressor is not None
             if name.startswith('blobs/sha256/') and Path(name).name != hashes[name]:
                 raise ValueError('OCI blob checksum mismatch')
             if name == 'manifest.json':
                 manifest = json.loads(data)
-            if hashes[name] in wanted:
-                config = json.loads(data)
-                if config.get('rootfs', {}).get('diff_ids') != wanted[hashes[name]]['layers']:
-                    raise ValueError('Image filesystem identity mismatch')
-                configs[hashes[name]] = name
+            if data is not None and data.lstrip().startswith(b'{'):
+                try:
+                    value = json.loads(data)
+                except (ValueError, UnicodeDecodeError):
+                    continue
+                # Keep structural metadata only, never image Env/history.
+                documents[name] = {key: value[key] for key in (
+                    'schemaVersion', 'mediaType', 'manifests', 'rootfs', 'architecture', 'os',
+                    'artifactType', 'subject') if key in value}
+                if isinstance(value.get('config'), dict) and 'digest' in value['config']:
+                    documents[name]['config'] = value['config']
+                if isinstance(value.get('layers'), list):
+                    documents[name]['layers'] = value['layers']
+                if hashes[name] in wanted:
+                    configs[hashes[name]] = documents[name]
     if set(configs) != set(wanted) or not manifest:
         raise ValueError('Archive omits selected image configs')
+    graph_roots = {key for key, value in configs.items() if value.get('mediaType') in (OCI_INDEX, OCI_MANIFEST)}
+    if graph_roots:
+        if graph_roots != set(wanted):
+            raise ValueError('Mixed config and OCI root identities are unsupported')
+        config_layers = verify_oci_roots(hashes, sizes, diff_ids, documents, compressed, wanted)
+    else:
+        config_layers = {key: row['layers'] for key, row in wanted.items()}
+        if any(configs[key].get('rootfs', {}).get('diff_ids') != layers for key, layers in config_layers.items()):
+            raise ValueError('Image filesystem identity mismatch')
     found = set()
     for row in manifest:
         config_id = hashes.get(row['Config'])
-        if config_id not in wanted:
+        if config_id not in config_layers:
             raise ValueError('Unexpected archived image')
         layers = row['Layers']
-        if len(layers) != len(wanted[config_id]['layers']) or any(name not in hashes for name in layers):
+        if len(layers) != len(config_layers[config_id]) or any(name not in hashes for name in layers):
             raise ValueError('Archive omits image layers')
         actual = [diff_ids[name] for name in layers]
-        if actual != wanted[config_id]['layers']:
+        if actual != config_layers[config_id]:
             raise ValueError('Uncompressed layer checksum mismatch')
         found.add(config_id)
-    if found != set(wanted):
+    if found != set(config_layers):
         raise ValueError('Archive manifest omits selected images')
-    return {'images': len(found), 'verifiedFiles': len(hashes)}
+    return {'images': len(wanted), 'verifiedFiles': len(hashes)}
 
 
 def verify_archive(path, images):

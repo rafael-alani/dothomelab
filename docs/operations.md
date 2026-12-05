@@ -200,6 +200,13 @@ Archives and receipts live under private HDD
 `/vault/shared/retention/docker-images-20261205/ct*-*/`. The helper checks every
 saved image config and uncompressed layer hash, compressed archive SHA-256,
 container identities, protected images and release metadata before removal.
+For an OCI index identity, verification follows its content-addressed
+index/manifest/config/layer graph and checks descriptor sizes and digests;
+the image ID need not equal the runtime configuration digest. Shared runtime
+configurations do not reduce the required coverage of selected index IDs.
+See the [OCI index](https://github.com/opencontainers/image-spec/blob/main/image-index.md)
+and [descriptor](https://github.com/opencontainers/image-spec/blob/main/descriptor.md)
+contracts.
 It serializes backup/update and guest deployment/build operations. Unsupported
 archive formats or changed state stop cleanup; keep partial receipts for review.
 These are same-host retention copies outside appdata PBS, not an off-host backup

@@ -67,6 +67,141 @@ def fixture(oci=False, replacement=None, truncate=False, trailing=False, large=F
     return expected, members
 
 
+def index_fixture(*, nested=False, shared=False, fault=None):
+    image, original = fixture(oci=True, replacement=b'forged' if fault == 'layer' else None)
+    members = original[:2]
+
+    def blob(value, media):
+        raw = json.dumps(value, separators=(',', ':')).encode()
+        members.append(('blobs/sha256/' + sha(raw), raw))
+        return {'mediaType': media, 'digest': 'sha256:' + sha(raw), 'size': len(raw)}
+
+    config = {'mediaType': cleanup.OCI_CONFIG, 'digest': image['id'], 'size': len(original[0][1])}
+    layer = {'mediaType': 'application/vnd.oci.image.layer.v1.tar+gzip',
+             'digest': 'sha256:' + sha(original[1][1]), 'size': len(original[1][1])}
+    if fault == 'config-size':
+        config['size'] += 1
+    if fault == 'layer-size':
+        layer['size'] += 1
+    runtime = blob({'schemaVersion': 2, 'mediaType': cleanup.OCI_MANIFEST,
+                    'config': config, 'layers': [layer]}, cleanup.OCI_MANIFEST)
+    runtime['platform'] = {'architecture': 'amd64', 'os': 'linux'}
+    empty = blob({}, cleanup.OCI_EMPTY)
+    empty['data'] = 'e30=' if fault != 'inline-data' else 'e10='
+    statement = blob({'_type': 'fixture'}, 'application/vnd.in-toto+json')
+    subject = {key: value for key, value in runtime.items() if key != 'platform'}
+    if fault == 'subject':
+        subject = blob({'schemaVersion': 2, 'mediaType': cleanup.OCI_MANIFEST,
+                        'config': config, 'layers': [], 'annotations': {'fixture': 'unrelated'}}, cleanup.OCI_MANIFEST)
+    roots = []
+    for number in range(2 if shared else 1):
+        artifact = {'schemaVersion': 2, 'mediaType': cleanup.OCI_MANIFEST,
+                    'artifactType': cleanup.OCI_ATTESTATION, 'config': empty,
+                    'layers': [statement], 'subject': subject, 'annotations': {'fixture': str(number)}}
+        attestation = blob(artifact, cleanup.OCI_MANIFEST)
+        attestation['platform'] = {'architecture': 'unknown', 'os': 'unknown'}
+        attestation['annotations'] = {'vnd.docker.reference.type': 'attestation-manifest',
+                                     'vnd.docker.reference.digest': subject['digest']}
+        children = [runtime, attestation]
+        if fault == 'attestation-only':
+            children = [attestation]
+        if fault == 'ambiguous':
+            another = json.loads(original[0][1])
+            another['created'] = 'different config, same filesystem'
+            other_config = blob(another, cleanup.OCI_CONFIG)
+            children.append(blob({'schemaVersion': 2, 'mediaType': cleanup.OCI_MANIFEST,
+                                  'config': other_config, 'layers': [layer]}, cleanup.OCI_MANIFEST))
+        root = blob({'schemaVersion': 2, 'mediaType': cleanup.OCI_INDEX, 'manifests': children}, cleanup.OCI_INDEX)
+        if nested:
+            root = blob({'schemaVersion': 2, 'mediaType': cleanup.OCI_INDEX, 'manifests': [root]}, cleanup.OCI_INDEX)
+        roots.append(root)
+    selected = [{**image, 'id': root['digest']} for root in roots]
+    top = {'schemaVersion': 2, 'mediaType': cleanup.OCI_INDEX, 'manifests': roots}
+    if fault == 'top-missing':
+        top['manifests'] = []
+    if fault == 'top-unexpected':
+        top['manifests'] = roots + [attestation]
+    members.append(('index.json', json.dumps(top).encode()))
+    members.append(original[-1])
+    if fault in ('missing-attestation', 'missing-config', 'missing-layer'):
+        missing = {'missing-attestation': statement['digest'], 'missing-config': empty['digest'],
+                   'missing-layer': layer['digest']}[fault]
+        members = [(name, raw) for name, raw in members if name != 'blobs/sha256/' + missing[7:]]
+    # Different selected indexes may legitimately share their runtime/config.
+    return selected, list(dict(members).items())
+
+
+class ImageIndexTests(unittest.TestCase):
+    def verify(self, **options):
+        images, members = index_fixture(**options)
+        return cleanup.verify_tar(io.BytesIO(tar_bytes(members)), images)
+
+    def test_selected_index_and_full_attestation_graph_are_verified(self):
+        self.assertEqual(self.verify()['images'], 1)
+
+    def test_nested_index_is_followed_and_shared_configs_keep_selected_id_count(self):
+        self.assertEqual(self.verify(nested=True, shared=True)['images'], 2)
+
+    def test_direct_manifest_identity_remains_exact(self):
+        images, members = index_fixture()
+        blobs = dict(members)
+        index = json.loads(blobs['blobs/sha256/' + images[0]['id'][7:]])
+        runtime = index['manifests'][0]
+        images[0]['id'] = runtime['digest']
+        members = [(name, json.dumps({'schemaVersion': 2, 'mediaType': cleanup.OCI_INDEX,
+                    'manifests': [runtime]}).encode() if name == 'index.json' else raw) for name, raw in members]
+        self.assertEqual(cleanup.verify_tar(io.BytesIO(tar_bytes(members)), images)['images'], 1)
+
+    def test_raw_selected_index_content_is_hash_checked(self):
+        images, members = index_fixture()
+        root = 'blobs/sha256/' + images[0]['id'][7:]
+        changed = [(name, raw + b' ' if name == root else raw) for name, raw in members]
+        with self.assertRaisesRegex(ValueError, 'OCI blob checksum'):
+            cleanup.verify_tar(io.BytesIO(tar_bytes(changed)), images)
+
+    def test_missing_reachable_artifact_config_or_layer_fails_closed(self):
+        for fault in ('missing-attestation', 'missing-config', 'missing-layer'):
+            with self.subTest(fault=fault), self.assertRaisesRegex(ValueError, 'descriptor blob missing'):
+                self.verify(fault=fault)
+
+    def test_every_descriptor_size_and_inline_value_are_verified(self):
+        for fault in ('config-size', 'layer-size', 'inline-data'):
+            with self.subTest(fault=fault), self.assertRaisesRegex(ValueError, 'descriptor'):
+                self.verify(fault=fault)
+
+    def test_index_cannot_hide_forged_layer_behind_valid_compressed_digest(self):
+        with self.assertRaisesRegex(ValueError, 'layer checksum'):
+            self.verify(fault='layer')
+
+    def test_attestation_must_reference_the_single_runnable_manifest(self):
+        for fault in ('subject', 'attestation-only', 'ambiguous'):
+            with self.subTest(fault=fault), self.assertRaisesRegex(ValueError, 'Ambiguous runtime or unrelated'):
+                self.verify(fault=fault)
+
+    def test_top_level_index_has_exact_selected_root_coverage(self):
+        for fault in ('top-missing', 'top-unexpected'):
+            with self.subTest(fault=fault), self.assertRaisesRegex(ValueError, 'selected images|Unexpected archived OCI root'):
+                self.verify(fault=fault)
+
+    def test_compatibility_manifest_cannot_omit_or_substitute_runtime(self):
+        images, members = index_fixture(shared=True)
+        for manifest in ([], [{'Config': members[2][0], 'Layers': []}]):
+            changed = [(name, json.dumps(manifest).encode() if name == 'manifest.json' else raw) for name, raw in members]
+            with self.subTest(manifest=manifest), self.assertRaisesRegex(ValueError, 'omits selected|Unexpected archived image'):
+                cleanup.verify_tar(io.BytesIO(tar_bytes(changed)), images)
+
+    def test_oci_graph_cycle_is_rejected_before_recursion(self):
+        # A real cycle cannot have valid content hashes; also bound traversal
+        # independently so malformed metadata cannot recurse indefinitely.
+        identifier = 'a' * 64
+        name = 'blobs/sha256/' + identifier
+        desc = {'mediaType': cleanup.OCI_INDEX, 'digest': 'sha256:' + identifier, 'size': 1}
+        documents = {name: {'schemaVersion': 2, 'mediaType': cleanup.OCI_INDEX, 'manifests': [desc]}}
+        with self.assertRaisesRegex(ValueError, 'Cyclic'):
+            cleanup.verify_oci_roots({name: identifier}, {name: 1}, {}, documents, {},
+                                     {identifier: {'layers': []}})
+
+
 class ImageArchiveTests(unittest.TestCase):
     def verify(self, expected, members):
         return cleanup.verify_tar(io.BytesIO(tar_bytes(members)), [expected])
