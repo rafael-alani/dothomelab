@@ -130,6 +130,10 @@ operator's SSH tunnel, so server-side ping is disabled. See the
 
 ## Runtime cleanup
 
+Before creating or retaining migration/release artifacts, apply the
+[retention lifecycle](#retention-lifecycle); completion includes reconciling its
+retirement work, not only stopping old containers.
+
 At test, migration and release completion, inventory all affected guests, including
 CT114/115. Classify running services, successful temporary tests, retired runtimes,
 failed diagnostics, disposable build cache and durable rollback material. A name
@@ -234,6 +238,46 @@ Rollback recreates the recorded volume names, driver and labels, then restores
 their archived cache contents and ownership/modes; Docker creation timestamps
 are new. Keep the original archive/manifest and its verified private HDD copy.
 The focused fixture check is `python3 scripts/test_remove_legacy_gradle_caches.py`.
+
+## Retention lifecycle
+
+The [December 5 storage review](evidence/2026-12-05-ssd-cleanup.md#why-storage-accumulated)
+found old migration copies and release/image history surviving alongside their
+replacements. The existing build-cache cap does not retire those data classes.
+Apply this procedure when preparing a migration, release, recovery test or
+cleanup; record the decisions in its existing evidence report and private
+artifact manifest, rather than creating another inventory system.
+
+1. Inventory existing recovery coverage and copies before making another.
+   Identify which exact data/revision each protects, whether its recovery method
+   is verified, and which live consumers still need it. Reuse an adequate
+   scheduled backup or verified archive; justify any additional copy by the
+   specific recovery gap. Rebuildable caches need no new archive by default.
+2. Budget both source and copy, including export scratch space. Separate SSD/HDD
+   allocation, snapshot-held blocks and logical Docker sizes. Bulk retired build
+   outputs need an explicit reason to stay on SSD. Moving recovery material to
+   HDD frees SSD capacity but still consumes storage and needs retirement.
+3. Before retaining a new artifact, record its exact path/ID, measured size,
+   owner, creation date, purpose, restore evidence/limits, review date and concrete
+   retirement condition. Name the missing test or decision and who must resolve
+   it. A review date prompts a decision; it never authorizes deletion by age.
+   Keep credentials and sensitive manifests outside Git.
+4. At cutover or test completion, reconcile each old copy against the accepted
+   replacement and current/previous release, preview and data references.
+   Complete authorized retirement in the same task after its guards pass.
+   Otherwise hand over the exact retained paths, bytes, remaining acceptance or
+   authorization, owner and next review date. Revisit outstanding items before
+   another operation creates more copies; "keep for safety" is not a sufficient
+   retirement condition. Unique durable data remains protected.
+5. At handoff, report new, reused, removed and still-retained artifacts and the
+   measured pool change. Verify that successful temporary jobs have ended.
+   Retire superseded diagnostic copies when authorized evidence retention is
+   satisfied, while preserving the authoritative recovery copy and receipt.
+
+This procedure preserves the [permission boundaries](../AGENTS.md#permission-and-rollback-boundaries).
+It introduces no automatic archive/image/volume deletion. Existing retained
+material still requires reference checks, applicable rollback verification and
+explicit task authorization; generic prune commands are not this lifecycle.
 
 ## Synchronize personal worker skills
 

@@ -16,6 +16,54 @@ legacy cache volumes are removed. Final storage measurement and the reconciled
 named service checks passed, with the verifier/client limitations and existing
 application-health gaps recorded below.
 
+## Why storage accumulated
+
+Documentation follow-up, **2026-12-06**. The December 5 inventory and earlier
+deployment records establish these mechanisms:
+
+- The [October 27 native blog migration](2026-10-27-blog-native-publication.md#verification-and-operational-cleanup)
+  deliberately retained old Docker images and release/configuration directories
+  until native recovery was verified or the owner retired the fallback. The
+  December audit found three obsolete staging build/static/release trees still
+  alongside the native replacement, totaling 158.58 GiB of directory allocation.
+  The current native builder already keeps only current/previous generated
+  sites; those three obsolete trees were outside that retention path.
+- [Staging deployment](../../hosts/staging/README.md#push-a-staging-release)
+  creates independent data generations and preserves failed candidates, images
+  and source bundles. The prior runbook explicitly warned that they accumulate
+  and require separate cleanup. [Routine maintenance](../../hosts/common/README.md)
+  bounds unused build cache while preserving images and data; it cannot retire
+  this older release history. The December review safely selected 419 image
+  entries while preserving 284 required or insufficiently attributed entries.
+- The [twenty old Gradle caches](2026-11-24-branchline-resource-invariant.md#behavior-and-cause)
+  came from inherited image volumes surviving container removal. November 24
+  fixed the lifecycle for new runs and moved new runtime caches to bounded tmpfs;
+  the old volumes awaited explicit deletion approval. They occupied only
+  1.61 MiB and were not a material cause of SSD pressure.
+- The pre-cleanup appdata audit also measured 202.56 GiB of migration rollback,
+  and ZFS snapshots kept blocks after live deletion. These are separate retained
+  data classes. Their names or age do not establish that they are redundant;
+  this cleanup did not authorize their blanket removal.
+
+The process gap was **retirement left unresolved after creating or retaining
+recovery material**. Existing safeguards prevented automatic data loss, but
+did not bound the lifetime or size of every retained copy. These records do not
+identify every original creator or prove that every archive was unnecessary.
+
+The three blog archives (159.62 GiB) and 39 verified image archives (59.32 GiB)
+on HDD were created by this cleanup to preserve rollback while removing the
+selected SSD sources. Image archives were split into bounded batches because
+Docker export also uses guest-root scratch space; they are not 39 full-system
+backups. Their owners and retirement conditions are recorded below. Moving
+copies to HDD is capacity relief, not final archive retirement or offsite backup.
+
+Future agents must follow the [retention lifecycle](../operations.md#retention-lifecycle)
+before creating copies and at cutover/handoff: reuse verified recovery coverage,
+budget source plus copy, name an owner and review date, and close or explicitly
+hand over concrete retirement conditions. `AGENTS.md` now requires that procedure.
+This follow-up changes documentation only; it adds no automatic pruning and
+does not claim the remaining archives have been retired.
+
 ## Which systems use the SSD
 
 The physical SSD is a **Samsung SSD 980 1TB**, providing the **928 GiB rpool**.

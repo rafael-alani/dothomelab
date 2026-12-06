@@ -154,6 +154,10 @@ Rafael accepts and authorizes promotion.
 - Routine changes use scheduled backups; do not start a backup or wait for PBS
   verification without task-specific durable-data risk. `/vault/shared` is
   outside appdata PBS. Claim recovery only to the extent actually tested.
+- Before creating rollback copies or retaining superseded releases, follow the
+  [retention lifecycle](docs/operations.md#retention-lifecycle). Reuse verified
+  recovery coverage and include retirement in the same work plan; an indefinite
+  "keep for safety" handoff is incomplete.
 - Do not start Paperless-GPT with a dummy external API key. Keep staging secrets
   scoped; never supply production integrations implicitly.
 
