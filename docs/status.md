@@ -1,5 +1,13 @@
 # Project status
 
+Verified **2026-12-08**: [Branchline development curriculum](evidence/2026-12-08-branchline-development-data.md)
+replaces the default preview E2E dataset with the real development loaders.
+Teacher OOP, AD and previous-year R&L access, populated circuits, admin/student
+login and unchanged counts across an application restart passed. Fresh starts
+use the installed recipe; existing databases were not converted. Catalog behavior
+is unchanged. Preview-only MySQL compatibility and remaining limits are recorded
+in the evidence.
+
 Completed **2026-12-05**: [selected SSD cleanup and Immich verification](evidence/2026-12-05-ssd-cleanup.md)
 removed three obsolete staging blog trees, 419 reviewed Docker image entries
 and twenty archived Gradle cache volumes. Net SSD allocation fell 262.77 GiB,

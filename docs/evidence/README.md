@@ -11,6 +11,8 @@ operational authorization. Use [operations](../operations.md) for a current task
 
 ## Focused follow-ups
 
+- [Branchline development curriculum — 2026-12-08](2026-12-08-branchline-development-data.md)
+
 - [SSD cleanup and Immich verification — 2026-12-05](2026-12-05-ssd-cleanup.md)
 
 - [Persistent development PC — active checkpoint, 2026-12-05](2026-12-05-persistent-dev-pc.md)
