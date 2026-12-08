@@ -33,6 +33,64 @@ WHERE @preview_admin_id IS NULL;
 COMMIT;
 """
 
+DEVELOPMENT_STARTUP = r"""#!/bin/bash
+set -eu
+pids=""
+trap 'kill $pids 2>/dev/null || true' EXIT
+trap 'exit 143' TERM INT
+
+seed_profile() {
+    local app="$1" profile="$2"
+    if [ ! -f "/preview-state/$app-development-seeded" ]; then
+        if [ -f /preview-state/core-seeded ] || [ -f "/preview-state/$app-development-started" ]; then
+            echo "Refusing to reseed an old or partially initialized preview; restart it through Branchline." >&2
+            exit 1
+        fi
+        touch "/preview-state/$app-development-started"
+        profile="$profile,$3"
+    fi
+    printf '%s' "$profile"
+}
+
+wait_ready() {
+    local pid="$1" url="$2"
+    for attempt in {1..180}; do
+        kill -0 "$pid" 2>/dev/null || return 1
+        if curl -fsS --max-time 3 "$url" >/dev/null 2>&1; then return 0; fi
+        sleep 3
+    done
+    return 1
+}
+
+core_profile=$(seed_profile core preview development)
+cd /var/www/labracore
+java -Dspring.profiles.active="$core_profile" -jar labracore.jar &
+core_pid=$!
+pids="$core_pid"
+wait_ready "$core_pid" http://localhost:8082/api-docs
+if [ ! -f /preview-state/core-development-seeded ]; then
+    mysql -h database -u root < /initdb.d/01_apikey.sql
+    touch /preview-state/core-development-seeded
+    # Development also bypasses API authentication; use it only to initialize.
+    kill "$core_pid"
+    wait "$core_pid" || true
+    java -Dspring.profiles.active=preview -jar labracore.jar &
+    core_pid=$!
+    pids="$core_pid"
+    wait_ready "$core_pid" http://localhost:8082/api-docs
+fi
+
+skills_profile=$(seed_profile skills e2e development-data)
+cd /var/www/skills
+java -Dspring.profiles.active="$skills_profile" -jar skills.jar &
+skills_pid=$!
+pids="$pids $skills_pid"
+wait_ready "$skills_pid" http://localhost:8084/
+[ -f /preview-state/skills-development-seeded ] || touch /preview-state/skills-development-seeded
+wait -n "$core_pid" "$skills_pid"
+exit 1
+"""
+
 
 @contextmanager
 def build_lock():
@@ -42,11 +100,17 @@ def build_lock():
         yield
 
 
-def preview_seed(source, directory):
+def preview_seed(source, directory, *, development_data=False):
     seed = directory / 'core-seed'
-    shutil.copytree(source / 'end_to_end/src/test/resources/mysql/1_after_labracore',
-                    seed, dirs_exist_ok=True)
-    (seed / '99_preview_admin.sql').write_text(ADMIN_FIXTURE)
+    if not development_data:
+        shutil.copytree(source / 'end_to_end/src/test/resources/mysql/1_after_labracore',
+                        seed, dirs_exist_ok=True)
+        (seed / '99_preview_admin.sql').write_text(ADMIN_FIXTURE)
+        return
+    seed.mkdir(parents=True, exist_ok=True)
+    # Domain data comes from the applications' development loaders, not E2E SQL.
+    api = source / 'end_to_end/src/test/resources/mysql/1_after_labracore/01_apikey.sql'
+    (seed / api.name).write_text(api.read_text().replace('PROGRARM_READ', 'PROGRAM_READ'))
 
 
 def stop_builders(*_):
@@ -293,11 +357,14 @@ def prepare(environ=os.environ, *, core_source=None, manifest=None,
     skills = directory / 'build-skills'
     for folder in [core, skills]:
         folder.mkdir(parents=True, exist_ok=True)
+    seed_mode = environ.get('LABRADOR_SEED_MODE', 'e2e')
+    if seed_mode not in ('e2e', 'development'):
+        raise ValueError('Unsupported Labrador seed mode')
     if prepare_runtime:
         for folder in [runtime / 'mysql', runtime / 'seed-state']:
             folder.mkdir(parents=True, exist_ok=True)
         os.chown(runtime / 'mysql', 999, 999)
-        preview_seed(source, runtime)
+        preview_seed(source, runtime, development_data=seed_mode == 'development')
     options = {'builder_options': builder_options, 'javac_heap': javac_heap}
     core_libraries = compile_app(core_source or artifacts / 'core-source', core, artifacts, 'core', manifest, java_image, **options)
     package_app(core, 'nl.tudelft.labracore.LabracoreApplication', core_libraries)
@@ -322,10 +389,15 @@ def prepare(environ=os.environ, *, core_source=None, manifest=None,
     skills_docker = (source / 'docker/Dockerfile').read_text()
     skills_docker = change(skills_docker, r'^FROM .*$', 'FROM ' + core_image)
     skills_docker = change(skills_docker, r'^COPY build/libs/\*\.jar /var/www/skills/skills.jar$', 'COPY build/libs/application.jar /var/www/skills/skills.jar\nCOPY build/preview-libs /var/www/skills/lib')
-    # Compiled frontend assets need no Node runtime. Preserve the original startup
-    # and health commands, guarding only the upstream SQL seeding on restart.
+    # Compiled frontend assets need no Node runtime. Seed each application once,
+    # after its schema migrations, and retain the original health command.
     skills_docker = re.sub(r'^RUN curl -fsSL https://deb.nodesource.com/[^\n]+\n\s*&& apt install -y nodejs\n', '', skills_docker, flags=re.M)
-    skills_docker = change(skills_docker, r'for sqlfile in /initdb.d/\*; do mysql -h database -u root < "\$sqlfile"; done', 'if [ ! -f /preview-state/core-seeded ]; then for sqlfile in /initdb.d/*; do mysql -h database -u root < "$sqlfile" || exit 1; done; touch /preview-state/core-seeded; fi')
+    if seed_mode == 'development':
+        skills_docker = change(skills_docker, r'^CMD \\\n(?:[^\n]*\\\n)*[^\n]*',
+                               'COPY preview-start.sh /var/www/preview-start.sh\nCMD ["/bin/bash", "/var/www/preview-start.sh"]')
+        (skills / 'context/preview-start.sh').write_text(DEVELOPMENT_STARTUP)
+    else:
+        skills_docker = change(skills_docker, r'for sqlfile in /initdb.d/\*; do mysql -h database -u root < "\$sqlfile"; done', 'if [ ! -f /preview-state/core-seeded ]; then for sqlfile in /initdb.d/*; do mysql -h database -u root < "$sqlfile" || exit 1; done; touch /preview-state/core-seeded; fi')
     if 'gitlab' in skills_docker.lower():
         raise ValueError('Unsupported Docker recipe still references GitLab')
     (skills / 'context/Dockerfile').write_text(skills_docker)
@@ -351,6 +423,7 @@ def prepare(environ=os.environ, *, core_source=None, manifest=None,
         'skillsSha': environ['BRANCHLINE_SHA'], 'coreSha': manifest['coreSha'],
         'artifactsSha256': digest(artifacts / 'manifest.json'), 'recipeSha256': digest(Path(__file__)),
         'composeSha256': digest(source / 'end_to_end/compose.yml'),
+        'seedMode': seed_mode,
         'images': {'skills': skills_image, 'core': core_image},
         'builderImages': {image: subprocess.check_output([*docker_command, 'image', 'inspect', '--format', '{{.Id}}', image], text=True).strip()
                           for image in [java_image, node_image]},

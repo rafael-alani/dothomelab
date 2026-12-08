@@ -31,9 +31,10 @@ GitLab are never invoked. The existing Core Dockerfile's remote clone is
 replaced only in the generated build context with the locally compiled artifact.
 
 The bundle belongs at
-`/srv/appdata/docker/staging/branchline-artifacts/labrador/artifacts` on CT114.
+`/srv/appdata/docker/staging/branchline-artifacts/labrador/artifacts-development-20261208` on CT114.
 It contains `dependencies/core`, `dependencies/skills`, `core-source` and a
-hash manifest. Core source excludes application configuration; configuration
+hash manifest. The development bundle pins Core `bca96c3`, whose fixture API key expires after
+one year rather than 42 years (beyond MySQL TIMESTAMP range). Core source excludes application configuration; configuration
 comes from the selected Skill Circuits recipe. Retain the bundle as a recovery
 input, outside Git. A new dependency or Core revision requires a new reviewed
 manifest and runner recipe revision; an incompatible source fails compilation.
@@ -44,25 +45,33 @@ dependency manifest and source Compose hash for each environment.
 
 ## Data and lifecycle
 
-The existing E2E SQL scripts initialize the two MySQL schemas and fixture
-identities. Preparation copies the Core seed scripts into each preview's
-`core-seed` directory and appends an idempotent `admin1` fixture with Core's
-ADMIN role (ordinal 5). Existing accounts are left unchanged. The application
-snapshot remains untouched. Sign in with `admin1` / `admin1` for administration,
-or the existing `cseteacher1` / `cseteacher1` teacher account.
-The existing `e2e` login behaviour uses fixture accounts; previews
-must remain private. No production data or integrations are supplied. The
-application seeds Core once, recorded in the environment's `seed-state`
-directory. Restart retains both that marker and the MySQL directory. An explicit
-reset must treat both together. Running previews retain both across reconnects
-and service restarts. Explicit Stop deletes their live copies under the cleanup
-policy below; requesting the branch again starts fresh.
+Branchline sets `LABRADOR_SEED_MODE=development`. Fresh previews use the pinned
+LabraCore `development` loader and the selected Skill Circuits snapshot's
+`development-data` loader, so their course IDs, memberships and circuit examples
+agree. This includes OOP, Algorithms & Datastructures and previous-year Reasoning
+& Logic for `cseteacher1`; branches with the additive seed also contain its
+programme/track examples. Older branches retain their own smaller circuit seed.
+Accounts such as `admin1` and `cseteacher1` use their username as their fixture
+password. Keep these previews private; no production data is supplied.
 
-A recipe update applies to newly requested previews. For an existing preview
-without `admin1`, apply only `ADMIN_FIXTURE` from the installed `prepare.py` to
-that preview's MySQL database, using its existing container-scoped credentials.
-Do not rerun the original seed scripts or remove the seed marker: those are
-initialization fixtures, not an upgrade. Verify both admin and teacher login.
+Only the selected snapshot's E2E API-key SQL is reused, with its historical
+`PROGRARM_READ` typo corrected to `PROGRAM_READ`. E2E user/course/role SQL is not
+loaded in development mode. Core's development profile bypasses API authentication,
+so the launcher stops that initialization process and restarts Core with normal
+API authentication before starting Skills. No application source is rewritten.
+
+Each loader runs once per fresh database. Completion markers in `seed-state`
+are written only after successful startup; ordinary container/service/host
+restarts omit the loaders and retain both MySQL and markers. An interrupted seed
+is held rather than rerun over partial data. Use Branchline **Restart preview**
+to archive the old environment and initialize a fresh one. Never remove markers
+alone or enable a loader against an existing E2E database.
+
+Installing a new recipe marks existing previews **Outdated**; it does not change
+their data. **Restart preview** rebuilds the selected branch with the new recipe
+and development data. Existing E2E previews remain usable until restarted. The
+shared adapter defaults to `e2e` for other callers, including the persistent
+VM116 workflow, preserving their database and initialization contract.
 
 After the runner removes owned runtime resources for Stop, Cancel or failure, pinned `cleanup.py`
 creates and byte-verifies a protected cold recovery archive outside the active

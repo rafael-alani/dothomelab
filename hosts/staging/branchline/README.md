@@ -37,7 +37,7 @@ checks both sockets and refuses duplicate active ownership of a port.
 | `/srv/appdata/docker/staging/branchline/preview-state` | Queue, exact SHAs, limits and lifecycle records |
 | `/srv/appdata/docker/staging/previews/<id>` | Source snapshot, generated Compose, logs, MySQL and seed state for one preview |
 | `/srv/appdata/docker/staging/branchline/preview-recovery` | Protected, verified archives of explicitly stopped previews; not active databases |
-| `/srv/appdata/docker/staging/branchline-artifacts/labrador/artifacts` | Retained dependency/source bundle and hash manifest |
+| `/srv/appdata/docker/staging/branchline-artifacts/labrador/artifacts-development-20261208` | Retained dependency/source bundle and hash manifest |
 | `/srv/appdata/docker/staging/branchline/runner.json` | Operator-owned runner, recipe and capacity configuration |
 | `/opt/branchline-runner/releases/<commit>` | Replaceable native runner, pinned to accepted web release |
 | `/opt/branchline-recipes/<revision>` | Replaceable immutable preparation code, identified with the artifact manifest |

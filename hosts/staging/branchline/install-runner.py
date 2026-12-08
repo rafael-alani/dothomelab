@@ -14,7 +14,7 @@ from uuid import uuid4
 
 HERE = Path(__file__).resolve().parent
 ROOT = Path('/srv/appdata/docker/staging/branchline')
-ARTIFACTS = Path('/srv/appdata/docker/staging/branchline-artifacts/labrador/artifacts')
+ARTIFACTS = Path('/srv/appdata/docker/staging/branchline-artifacts/labrador/artifacts-development-20261208')
 
 
 def install_gateway(source, root=Path('/opt/branchline-gateway')):
@@ -91,7 +91,7 @@ def main():
             'prepare': ['python3', str(installed)],
             'composeFiles': ['{source}/end_to_end/compose.yml', '{preview}/compose.override.yaml'],
             'envFile': '{preview}/runtime.env',
-            'environment': {'LABRADOR_ARTIFACTS': str(ARTIFACTS), 'LABRADOR_BIND_IP': '192.168.0.114'},
+            'environment': {'LABRADOR_ARTIFACTS': str(ARTIFACTS), 'LABRADOR_BIND_IP': '192.168.0.114', 'LABRADOR_SEED_MODE': 'development'},
             'allowedServices': ['database', 'skills', 'jaeger'],
             'allowedImages': ['branchline-skills:{id}', 'mysql:9.0.1', 'cr.jaegertracing.io/jaegertracing/jaeger:2.10.0'],
             'urlTemplate': 'https://bl-{port}.staging.rafael.media',

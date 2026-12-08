@@ -2,6 +2,7 @@ import importlib.util
 import json
 from pathlib import Path
 import tempfile
+import subprocess
 import unittest
 from unittest.mock import patch
 import zipfile
@@ -142,7 +143,7 @@ class RecipeTests(unittest.TestCase):
             (source / 'build.gradle.kts').write_text('version = "1"\n')
             (source / 'docker/labracore/Dockerfile').write_text('FROM old\nRUN git clone remote\nRUN apt update && apt install mysql-client -y\n')
             (source / 'docker/labracore/application.yaml').write_text('core-validation: unchanged\n')
-            (source / 'docker/Dockerfile').write_text('FROM old\nCOPY build/libs/*.jar /var/www/skills/skills.jar\nCMD for sqlfile in /initdb.d/*; do mysql -h database -u root < "$sqlfile"; done\n')
+            (source / 'docker/Dockerfile').write_text('FROM old\nCOPY build/libs/*.jar /var/www/skills/skills.jar\nCMD \\\n    start-core && \\\n    start-skills\nHEALTHCHECK CMD curl localhost\n')
             original = 'spring:\n  jpa:\n    hibernate:\n      ddl-auto: validate\n'
             (source / 'docker/application.yaml').write_text(original)
             manifest = {'coreSha': 'fixture', 'skillsBuildContracts': [prepare.digest(source / 'build.gradle.kts')]}
@@ -153,6 +154,7 @@ class RecipeTests(unittest.TestCase):
                 directory = root / str(preserve)
                 env = {'BRANCHLINE_SOURCE': str(source), 'BRANCHLINE_PREVIEW_DIR': str(directory),
                        'LABRADOR_ARTIFACTS': str(root), 'BRANCHLINE_PREVIEW_ID': 'fixture',
+                       'LABRADOR_SEED_MODE': 'development',
                        'BRANCHLINE_SHA': 'source', 'BRANCHLINE_PORT': '18084'}
                 with patch.object(prepare, 'run'), patch.object(prepare, 'compile_app', return_value=[]), \
                      patch.object(prepare, 'package_app', side_effect=package), patch.object(prepare, 'frontend'), \
@@ -162,24 +164,55 @@ class RecipeTests(unittest.TestCase):
                 expected = original if preserve else original.replace('validate', 'none')
                 self.assertEqual((directory / 'build-skills/context/docker/application.yaml').read_text(), expected)
                 self.assertEqual((source / 'docker/application.yaml').read_text(), original)
+                dockerfile = (directory / 'build-skills/context/Dockerfile').read_text()
+                self.assertIn('CMD ["/bin/bash", "/var/www/preview-start.sh"]', dockerfile)
+                self.assertIn('HEALTHCHECK CMD curl localhost', dockerfile)
+                self.assertNotIn('start-core', dockerfile)
 
-    def test_preview_seed_preserves_upstream_fixtures_and_source(self):
+    def test_preview_seed_uses_only_api_credentials_from_e2e(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             source = root / 'source'
             upstream = source / 'end_to_end/src/test/resources/mysql/1_after_labracore'
             upstream.mkdir(parents=True)
-            fixtures = {'00_users.sql': b'users\n', '01_courses.sql': b'courses\n'}
+            fixtures = {'00_users.sql': b'users\n', '03_courses.sql': b'courses\n',
+                        '01_apikey.sql': b'COURSE_READ PROGRARM_READ\n'}
             for name, data in fixtures.items():
                 (upstream / name).write_bytes(data)
-            prepare.preview_seed(source, root / 'preview')
+            prepare.preview_seed(source, root / 'preview', development_data=True)
             seed = root / 'preview/core-seed'
             self.assertEqual({p.name: p.read_bytes() for p in upstream.iterdir()}, fixtures)
+            self.assertEqual([p.name for p in seed.iterdir()], ['01_apikey.sql'])
+            self.assertEqual((seed / '01_apikey.sql').read_text(), 'COURSE_READ PROGRAM_READ\n')
+            prepare.preview_seed(source, root / 'legacy')
+            legacy = root / 'legacy/core-seed'
             for name, data in fixtures.items():
-                self.assertEqual((seed / name).read_bytes(), data)
-            self.assertEqual(sorted(p.name for p in seed.iterdir()),
-                             ['00_users.sql', '01_courses.sql', '99_preview_admin.sql'])
-            self.assertEqual((seed / '99_preview_admin.sql').read_text(), prepare.ADMIN_FIXTURE)
+                self.assertEqual((legacy / name).read_bytes(), data)
+            self.assertEqual((legacy / '99_preview_admin.sql').read_text(), prepare.ADMIN_FIXTURE)
+
+    def test_development_loaders_run_once_and_refuse_partial_or_old_data(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            functions = prepare.DEVELOPMENT_STARTUP.split('core_profile=$(')[0]
+            functions = functions.replace('/preview-state', str(root))
+            def profile(app, base, seed):
+                return subprocess.run(['bash', '-c', functions +
+                    '\nprofile=$(seed_profile "$1" "$2" "$3"); printf "%s" "$profile"',
+                    'preview-test', app, base, seed], capture_output=True, text=True)
+            for app, base, seed in [('core', 'preview', 'development'),
+                                    ('skills', 'e2e', 'development-data')]:
+                first = profile(app, base, seed)
+                self.assertEqual(first.returncode, 0, first.stderr)
+                self.assertEqual(first.stdout, base + ',' + seed)
+                self.assertNotEqual(profile(app, base, seed).returncode, 0)
+                (root / (app + '-development-seeded')).touch()
+                restarted = profile(app, base, seed)
+                self.assertEqual(restarted.returncode, 0, restarted.stderr)
+                self.assertEqual(restarted.stdout, base)
+            (root / 'core-development-seeded').unlink()
+            (root / 'core-development-started').unlink()
+            (root / 'core-seeded').touch()
+            self.assertNotEqual(profile('core', 'preview', 'development').returncode, 0)
 
 
 if __name__ == '__main__':
