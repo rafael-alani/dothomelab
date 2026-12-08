@@ -82,6 +82,16 @@ fi
 
 skills_profile=$(seed_profile skills e2e development-data)
 cd /var/www/skills
+if [ ! -f /preview-state/skills-development-seeded ]; then
+    # Migrate first: the historical fixture's 2078 deadline exceeds TIMESTAMP.
+    java -Dspring.profiles.active=e2e -jar skills.jar --server.address=127.0.0.1 &
+    skills_pid=$!
+    pids="$core_pid $skills_pid"
+    wait_ready "$skills_pid" http://localhost:8084/
+    kill "$skills_pid"
+    wait "$skills_pid" || true
+    mysql -h database -u root -e 'ALTER TABLE skills.checkpoint MODIFY deadline DATETIME NOT NULL'
+fi
 java -Dspring.profiles.active="$skills_profile" -jar skills.jar &
 skills_pid=$!
 pids="$pids $skills_pid"
@@ -264,7 +274,11 @@ def frontend(source, output, node_image, *, builder_options=None):
     shutil.copytree(assets, output / 'classes/static', dirs_exist_ok=True)
 
 
-def overlay(directory, source, port, bind, image, memory, cpus, database_image='mysql:9.0.1'):
+def overlay(directory, source, port, bind, image, memory, cpus, database_image='mysql:9.0.1',
+            *, development_data=False):
+    health = ('      test: ["CMD-SHELL", "test -f /preview-state/skills-development-seeded '
+              '&& curl -fsS http://localhost:8082/api-docs >/dev/null '
+              '&& curl -fsS http://localhost:8084/ >/dev/null"]\n') if development_data else ''
     # !override replaces fixed upstream ports instead of appending a second bind.
     return f'''services:
   database:
@@ -323,6 +337,7 @@ def overlay(directory, source, port, bind, image, memory, cpus, database_image='
     labels:
       wud.watch: "false"
     healthcheck:
+{health}\
       # Both applications migrate fresh schemas before Skills can serve HTTP.
       start_period: 600s
       interval: 5s
@@ -418,7 +433,7 @@ def prepare(environ=os.environ, *, core_source=None, manifest=None,
     (directory / 'compose.override.yaml').write_text(overlay(runtime, source, port,
         environ.get('LABRADOR_BIND_IP', '127.0.0.1'), skills_image,
         environ.get('LABRADOR_APP_MEMORY', '2g'), float(environ.get('LABRADOR_APP_CPUS', '2')),
-        environ.get('LABRADOR_DATABASE_IMAGE', 'mysql:9.0.1')))
+        environ.get('LABRADOR_DATABASE_IMAGE', 'mysql:9.0.1'), development_data=seed_mode == 'development'))
     (directory / 'build-provenance.json').write_text(json.dumps({
         'skillsSha': environ['BRANCHLINE_SHA'], 'coreSha': manifest['coreSha'],
         'artifactsSha256': digest(artifacts / 'manifest.json'), 'recipeSha256': digest(Path(__file__)),

@@ -1,5 +1,6 @@
 import importlib.util
 import json
+import os
 from pathlib import Path
 import tempfile
 import subprocess
@@ -110,6 +111,24 @@ class RecipeTests(unittest.TestCase):
             self.assertIn('processor.jar', builder.call_args.args[2][-4])
             self.assertIn('-J-Xmx768m', builder.call_args.args[2])
             self.assertEqual(builder.call_args.kwargs, {'cpus': 1, 'memory': '1280m'})
+
+    def test_development_health_does_not_accept_the_migration_only_process(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            curl = root / 'curl'
+            curl.write_text('#!/bin/sh\nexit 0\n')
+            curl.chmod(0o755)
+            config = prepare.overlay(root, root / 'source', 12000, '127.0.0.1',
+                                     'fixture', '2g', 2, development_data=True)
+            test = next(line for line in config.splitlines() if 'test: ["CMD-SHELL"' in line)
+            command = json.loads(test.split('test: ', 1)[1])[1]
+            command = command.replace('/preview-state', str(root))
+            def healthy():
+                return subprocess.run(['bash', '-c', command],
+                    env={**os.environ, 'PATH': str(root) + ':' + os.environ['PATH']}).returncode
+            self.assertNotEqual(healthy(), 0)
+            (root / 'skills-development-seeded').touch()
+            self.assertEqual(healthy(), 0)
 
     def test_builders_are_owned_and_removed_even_when_compilation_fails(self):
         with patch.dict(prepare.os.environ, {'BRANCHLINE_PREVIEW_ID': '123456789a-12345678'}), \

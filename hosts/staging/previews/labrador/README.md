@@ -60,6 +60,12 @@ loaded in development mode. Core's development profile bypasses API authenticati
 so the launcher stops that initialization process and restarts Core with normal
 API authentication before starting Skills. No application source is rewritten.
 
+Before the Skills loader runs, the launcher starts Skills on loopback to apply
+its migrations, stops it, and widens the fresh `checkpoint.deadline` column to
+`DATETIME NOT NULL`. Its historical 2078 fixture exceeds MySQL TIMESTAMP range.
+This preview-only schema adaptation preserves the application source and is not
+a production migration. Readiness requires the completed Skills seed marker.
+
 Each loader runs once per fresh database. Completion markers in `seed-state`
 are written only after successful startup; ordinary container/service/host
 restarts omit the loaders and retain both MySQL and markers. An interrupted seed
