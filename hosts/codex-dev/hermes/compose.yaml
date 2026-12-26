@@ -29,6 +29,12 @@ services:
           create_host_path: false
       - /opt/hermes-116/agy:/usr/local/bin/agy:ro
       - ./accounts.sh:/usr/local/bin/hermes-connect:ro
+      - type: bind
+        source: ./research-scheduler.py
+        target: /opt/hermes/cron/scheduler.py
+        read_only: true
+        bind:
+          create_host_path: false
       - ./burn.py:/opt/homelab/burn.py:ro
       - /run/hermes116:/run/hermes:ro
     healthcheck:

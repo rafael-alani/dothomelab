@@ -37,6 +37,11 @@ umask 022
 printf 'd /run/hermes116 0755 root root -\n' >/etc/tmpfiles.d/hermes116.conf
 systemd-tmpfiles --create /etc/tmpfiles.d/hermes116.conf
 docker compose config --quiet
+# Derive the scoped patch from the exact image. Never read a previous overlay.
+image=$(docker compose config --images hermes)
+[[ "$image" == nousresearch/hermes-agent@sha256:* ]]
+docker run --rm --network none --read-only --entrypoint cat "$image" /opt/hermes/cron/scheduler.py |
+    python3 -B research/scheduler_overlay.py
 if [[ ${1:-} == prepare ]]; then echo 'VM116 mount, TLS and Compose checks passed'; exit; fi
 if [[ ! -f "$data/skills/gemini/SKILL.md" ]]; then
     install -d -o 10000 -g 10000 -m 700 "$data/skills" "$data/skills/gemini"

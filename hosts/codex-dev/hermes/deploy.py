@@ -46,7 +46,8 @@ def verify_infra():
 def bundle():
     payload = io.BytesIO()
     with tarfile.open(fileobj=payload, mode="w:gz") as tar:
-        for name in ("compose.yaml", "config.yaml", "burn.py", "guest.sh", "ingress.conf", "accounts.sh", "gemini.md", "DEPLOYED_COMMIT"):
+        for name in ("compose.yaml", "config.yaml", "burn.py", "guest.sh", "ingress.conf", "accounts.sh",
+                     "gemini.md", "research", "DEPLOYED_COMMIT"):
             tar.add(HERE / name, arcname=name)
     return payload.getvalue()
 

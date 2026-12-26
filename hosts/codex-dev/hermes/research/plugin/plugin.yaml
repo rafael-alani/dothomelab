@@ -1,0 +1,6 @@
+name: research-library
+version: 1.0.0
+description: Work with research notes and queue arXiv papers for Zotero.
+provides_tools:
+  - research_library
+  - read_arxiv
