@@ -1,0 +1,9 @@
+[Unit]
+Description=Evaluate spare subscription allowance on VM116
+After=pve-cluster.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /opt/dothomelab-hermes/current/tick.py
+TimeoutStartSec=360
+UMask=0077

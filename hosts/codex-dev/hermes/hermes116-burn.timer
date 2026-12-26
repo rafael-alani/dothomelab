@@ -1,0 +1,10 @@
+[Unit]
+Description=Check Hermes allowance before subscription resets
+
+[Timer]
+OnCalendar=*-*-* *:00,15,30,45:00
+AccuracySec=30s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

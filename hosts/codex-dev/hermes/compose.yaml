@@ -1,0 +1,68 @@
+name: hermes116
+services:
+  hermes:
+    image: nousresearch/hermes-agent@sha256:ddd4943cdf27b97202d3d045490bc4413cddfffd7d91ba7b04f06964b977ec6f
+    container_name: hermes116
+    command: ["gateway", "run"]
+    restart: unless-stopped
+    cpus: 2
+    mem_limit: 4g
+    memswap_limit: 4g
+    pids_limit: 512
+    logging: &logs
+      driver: "none"
+    environment:
+      HERMES_UID: "10000"
+      HERMES_GID: "10000"
+      HERMES_HOME: /opt/data
+      HERMES_WRITE_SAFE_ROOT: /opt/data
+      AGY_CLI_DISABLE_AUTO_UPDATE: "true"
+      TZ: Europe/Amsterdam
+    networks:
+      private:
+        ipv4_address: 172.30.116.3
+    volumes:
+      - type: bind
+        source: /workspace/hermes116
+        target: /opt/data
+        bind:
+          create_host_path: false
+      - /opt/hermes-116/agy:/usr/local/bin/agy:ro
+      - ./accounts.sh:/usr/local/bin/hermes-connect:ro
+      - ./burn.py:/opt/homelab/burn.py:ro
+      - /run/hermes116:/run/hermes:ro
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import socket; socket.create_connection(('127.0.0.1',9120),3).close()"]
+      timeout: 8s
+      interval: 30s
+      start_period: 90s
+      retries: 3
+  ingress:
+    image: nginx@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
+    container_name: hermes116-tls
+    restart: unless-stopped
+    entrypoint: ["nginx", "-g", "daemon off;"]
+    depends_on:
+      hermes:
+        condition: service_healthy
+    networks:
+      private:
+        ipv4_address: 172.30.116.2
+    ports:
+      - "192.168.0.116:19443:8443"
+    volumes:
+      - ./ingress.conf:/etc/nginx/nginx.conf:ro
+      - /opt/hermes-116/tls:/etc/hermes:ro
+    mem_limit: 96m
+    pids_limit: 32
+    cpus: 0.5
+    logging: *logs
+    read_only: true
+    tmpfs:
+      - /var/cache/nginx
+      - /var/run
+networks:
+  private:
+    ipam:
+      config:
+        - subnet: 172.30.116.0/28
