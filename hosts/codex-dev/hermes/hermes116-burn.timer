@@ -1,5 +1,5 @@
 [Unit]
-Description=Check Hermes allowance before subscription resets
+Description=Sample VM116 headroom for Hermes spare research
 
 [Timer]
 OnCalendar=*-*-* *:00,15,30,45:00

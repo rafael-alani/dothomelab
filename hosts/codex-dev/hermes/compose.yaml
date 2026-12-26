@@ -35,6 +35,8 @@ services:
         read_only: true
         bind:
           create_host_path: false
+      - ./research:/opt/homelab/research:ro
+      - ./quota.py:/opt/homelab/quota.py:ro
       - ./burn.py:/opt/homelab/burn.py:ro
       - /run/hermes116:/run/hermes:ro
     healthcheck:

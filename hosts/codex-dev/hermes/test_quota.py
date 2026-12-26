@@ -1,0 +1,127 @@
+import datetime as dt
+import json
+import os
+import subprocess
+import sys
+import types
+import unittest
+from unittest.mock import patch, Mock
+
+import quota
+
+NOW = 1_798_000_000
+
+
+def stamp(offset):
+    return dt.datetime.fromtimestamp(NOW + offset, dt.timezone.utc)
+
+
+def codex(plan="pro_lite", reset=3600, weekly=35, short=None):
+    raw = dict(allowed=True, limit_reached=False, secondary_window=None)
+    rows = []
+    for key, label, duration, left, seconds in [
+            ("primary_window", "Weekly", quota.WEEK, weekly, reset),
+            ("secondary_window", "Session", quota.SESSION, short, 3600)]:
+        if left is None:
+            continue
+        raw[key] = dict(limit_window_seconds=duration, reset_at=NOW + seconds,
+                        used_percent=100 - left, reset_after_seconds=seconds)
+        rows.append(types.SimpleNamespace(label=label, scope="account", used_percent=100 - left,
+                                          reset_at=stamp(seconds)))
+    return types.SimpleNamespace(provider="openai-codex", source="usage_api", fetched_at=stamp(0),
+                                 unavailable_reason=None, plan=plan.replace("_", " ").title(),
+                                 windows=rows, raw={"plan_type": plan, "rate_limit": raw})
+
+
+def google():
+    return {"groups": [{"name": "Gemini Models", "buckets": [
+        {"id": "gemini-weekly", "remaining_fraction": 0.35, "reset_time": stamp(4000).isoformat()},
+        {"id": "gemini-5h", "remaining_fraction": 0.2, "reset_time": stamp(8000).isoformat()}]}]}
+
+
+class QuotaTest(unittest.TestCase):
+    def setUp(self):
+        for ctx in (patch.object(quota.time, "time", return_value=NOW), patch.dict(os.environ, {}, clear=True)):
+            ctx.start()
+            self.addCleanup(ctx.stop)
+
+    def test_explicit_weekly(self):
+        for plan in ("pro", "pro_lite", "ProLite"):
+            for seconds in (3000, 36000):
+                self.assertEqual(quota.codex(codex(plan, seconds), NOW), NOW + seconds)
+        for doc in (codex(reset=2999), codex(reset=36001), codex(weekly=34.9), codex(short=19.9)):
+            self.assertIsNone(quota.codex(doc, NOW))
+        self.assertEqual(quota.codex(codex("plus", short=20), NOW), NOW + 3600)
+
+    @patch.object(quota, "read_codex")
+    def test_invalid_snapshots(self, read):
+        for doc in (None, codex("plus"), codex("unknown", short=30), codex(reset=-1),
+                    codex(reset=700000), codex(weekly=float("nan"))):
+            read.return_value = doc
+            with self.assertRaises(ValueError):
+                quota.usage("codex")
+        for field, value in (("source", "cache"), ("provider", "other"), ("fetched_at", stamp(-301)),
+                             ("fetched_at", stamp(1)), ("unavailable_reason", "offline"), ("windows", [])):
+            doc = codex()
+            setattr(doc, field, value)
+            read.return_value = doc
+            with self.assertRaises(ValueError):
+                quota.usage("codex")
+
+    @patch.object(quota, "read_codex")
+    def test_refuse_ambiguous_raw(self, read):
+        for edit in (lambda r: r.update(additional_rate_limits=[{}]),
+                     lambda r: r["rate_limit"].update(allowed=False),
+                     lambda r: r["rate_limit"].update(limit_reached=True),
+                     lambda r: r["rate_limit"].pop("secondary_window"),
+                     lambda r: r["rate_limit"].update(secondary_window={}),
+                     lambda r: r["rate_limit"]["primary_window"].pop("limit_window_seconds"),
+                     lambda r: r["rate_limit"]["primary_window"].update(limit_window_seconds=123),
+                     lambda r: r["rate_limit"]["primary_window"].update(reset_after_seconds=4),
+                     lambda r: r["rate_limit"]["primary_window"].update(used_percent=True)):
+            read.return_value = codex(weekly=3)
+            edit(read.return_value.raw)
+            with self.assertRaises(ValueError):
+                quota.usage("codex")
+
+    def test_no_refresh_or_endpoint_fallback(self):
+        helper = Mock()
+        helper.resolve_codex_runtime_credentials.return_value = dict(
+            source="credential_pool", base_url=quota.BASE, api_key="fixture")
+        helper._fetch_codex_account_usage_read_only.return_value = codex()
+        with patch.dict(sys.modules, {"agent.account_usage": helper}):
+            self.assertEqual(quota.usage("codex"), NOW + 3600)
+            helper.resolve_codex_runtime_credentials.assert_called_once_with(read_only=True)
+            helper.resolve_codex_runtime_credentials.return_value["base_url"] = "https://other.invalid"
+            with self.assertRaises(ValueError):
+                quota.usage("codex")
+            helper._fetch_codex_account_usage_read_only.assert_called_once_with(
+                base_url=quota.BASE, api_key="fixture")
+
+    @patch.object(quota.subprocess, "run")
+    def test_automated_login_prohibited(self, run):
+        run.side_effect = subprocess.CalledProcessError(1, ["agy"])
+        with self.assertRaises(ValueError):
+            quota.usage("gemini")
+        self.assertEqual(run.call_args.args[0], ["agy", "login", "--status"])
+        os.environ["GOOGLE_API_KEY"] = "fixture"
+        with self.assertRaises(ValueError):
+            quota.usage("gemini")
+        run.assert_called_once()
+
+    @patch.object(quota.subprocess, "run")
+    def test_gemini(self, run):
+        doc = google()
+        run.return_value.stdout = json.dumps(dict(status="SUCCESS", command=dict(name="usage", data=doc)))
+        self.assertEqual(quota.usage("gemini"), NOW + 4000)
+        self.assertEqual(run.call_args.args[0], ["agy", "usage", "--json"])
+        doc["groups"][0]["buckets"].pop()
+        run.return_value.stdout = json.dumps(doc)
+        with self.assertRaises(ValueError):
+            quota.usage("gemini")
+        with self.assertRaises(ValueError):
+            quota.usage("other")
+
+
+if __name__ == "__main__":
+    unittest.main()

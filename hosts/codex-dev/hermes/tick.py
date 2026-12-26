@@ -8,11 +8,7 @@ import subprocess
 import sys
 
 VM_CONFIG = Path("/etc/pve/qemu-server/116.conf")
-ROUTE = r"(?:unavailable|below-threshold-or-outside-window|observe-only|already-claimed|eligible)"
-STATUS = re.compile(
-    rf"(?:codex:{ROUTE} gemini:{ROUTE}|skip:(?:busy|locked|headroom-or-quota-recheck)"
-    r"|failed:claimed-(?:codex|gemini)|report:(?:codex|gemini)-[0-9]{10}\.txt)"
-)
+STATUS = re.compile(r"(?:skip:busy|sample:ready)")
 
 # Fixed command passed to QGA. Nothing from the host, CLI or JSON input is
 # interpolated into the command. Do not pipe any container diagnostics to QGA.
@@ -22,7 +18,6 @@ import math
 import os
 from pathlib import Path
 import stat
-import subprocess
 import sys
 import tempfile
 
@@ -86,19 +81,7 @@ def main():
             os.replace(f.name, runtime / "headroom.json")
         finally:
             Path(f.name).unlink(missing_ok=True)
-    if data["busy"]:
-        print("skip:busy")
-        return
-    result = subprocess.run(
-        ["/usr/bin/docker", "exec", "-u", "hermes", "-e", "HOME=/opt/data", "-e",
-         "HERMES_HOME=/opt/data", "-e", "PYTHONPATH=/opt/hermes", "hermes116",
-         "timeout", "-k", "5s", "260s", "/opt/hermes/.venv/bin/python",
-         "/opt/homelab/burn.py", "--run"],
-        stdin=subprocess.DEVNULL, capture_output=True, timeout=285, check=True)
-    status = result.stdout.decode("ascii").strip()
-    if not STATUS.fullmatch(status):
-        raise ValueError()
-    print(status)
+    print("skip:busy" if data["busy"] else "sample:ready")
 
 
 try:
@@ -120,7 +103,7 @@ def host_metrics():
 def run():
     if not re.search(r"^name:[ \t]*codex-dev[ \t]*$", VM_CONFIG.read_text(), re.MULTILINE):
         raise ValueError()
-    script = "import re\nSTATUS = re.compile(" + repr(STATUS.pattern) + ")\n" + GUEST
+    script = GUEST
     guest_command = "exec /usr/bin/python3 -I -c " + shlex.quote(script)
     result = subprocess.run(
         ["qm", "guest", "exec", "116", "--pass-stdin", "1", "--timeout", "305",
@@ -140,6 +123,5 @@ if __name__ == "__main__":
     try:
         outcome = run()
     except Exception:
-        sys.exit("Hermes usage check unavailable")
+        sys.exit("Hermes headroom unavailable")
     print(outcome)
-    sys.exit(1 if outcome.startswith("failed:") else 0)

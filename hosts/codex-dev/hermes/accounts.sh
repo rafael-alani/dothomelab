@@ -15,16 +15,16 @@ read -rp 'Add your Google subscription via Antigravity? [y/N] ' choice
 if [[ "$choice" =~ ^[Yy]$ ]]; then
     agy login --no-browser || echo 'Sign-in incomplete. Retry with agy login --no-browser.'
 fi
-echo 'Optional spare quota reports use only numeric capacity totals. A job may overshoot the reserve.'
-echo 'Leave off if your plan can charge for overages, uses more than one login or cannot show both usage windows.'
+echo 'Optional spare research sends a board question and evidence to the selected subscription. A job may overshoot the reserve.'
+echo 'Leave off if your plan can charge for overages, uses more than one login or cannot show its usage limits.'
 mkdir -p /opt/data/burn
 for provider in codex gemini; do
     file="/opt/data/burn/$provider.included"
-    read -rp "Allow a report before reset for $provider, confirming one login and paid overages off? [y/N] " choice
+    read -rp "Allow up to two research checks before weekly reset for $provider, confirming one login and paid overages off? [y/N] " choice
     if [[ "$choice" =~ ^[Yy]$ ]]; then
         printf 'included-only\n' >"$file"
     else
         printf 'off\n' >"$file"
     fi
 done
-echo 'Use /model daily for Codex or /gemini followed by a task in chat. Reports appear under /opt/data/burn.'
+echo 'Use /model daily for Codex or /gemini followed by a task in chat. Track spare runs on the Research board.'

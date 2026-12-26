@@ -13,6 +13,32 @@ def render(raw):
     source = raw.decode()
     # Resolve the current tick's home, never the gateway process environment.
     replacements = [
+        ("    scope = None\n    try:\n        early, prompt = _prepare_job_prompt",
+         "    cycle = None\n    scope = None\n    try:\n        early, prompt = _prepare_job_prompt"),
+        ("        _session_db = _open_cron_session_db(job)", f"""        _session_db = _open_cron_session_db(job)
+        if _get_hermes_home().resolve() == Path("{HOME}"):
+            import sys as _research_sys
+            if "/opt/homelab" not in _research_sys.path:
+                _research_sys.path.append("/opt/homelab")
+            from research.flow import Cycle
+            cycle = Cycle(job, _cron_session_id)
+            if not cycle.begin(setup, _cfg):
+                return True, "", SILENT_MARKER, None
+            if cycle.grant and cycle.grant.route == "gemini":
+                answer = cycle.gemini_result()
+                cycle.finish(answer)
+                return True, answer, answer, None
+            prompt += cycle.context"""),
+        ("        _audit = _FireAudit(job, job_id, model)", """        _audit = _FireAudit(job, job_id, model)
+        if cycle:
+            cycle.before_model(agent)"""),
+        ("        from cron.scheduler_session_cleanup import finish_cron_run",
+         """        if cycle:
+            try:
+                cycle.close()
+            except Exception:
+                logger.warning("Check the Research board for an interrupted run")
+        from cron.scheduler_session_cleanup import finish_cron_run"""),
         ("    return AIAgent(\n        model=setup.model,",
          f"""    research = _get_hermes_home().resolve() == Path("{HOME}")
     agent = AIAgent(
@@ -38,7 +64,9 @@ class _FireAudit:"""),
         review = getattr(agent, "_background_review_run", None) if not agent.skip_background_review else None
         if review is not None and not review.request_done.wait(timeout=180):
             logger.warning("Background review still pending after 180s for job %s", job_id)
-        final_response = _final_response_from_result(result, job_id, job_name, AIAgent)"""),
+        final_response = _final_response_from_result(result, job_id, job_name, AIAgent)
+        if cycle:
+            cycle.finish(final_response)"""),
     ]
     for before, after in replacements:
         if source.count(before) != 1:

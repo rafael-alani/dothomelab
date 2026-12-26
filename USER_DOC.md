@@ -54,6 +54,7 @@ Obtain accounts from the operator and keep credentials out of issue/task logs.
 | Test a development branch | [Film-introspect staging](https://film-introspect.staging.rafael.media), [Form & Field studio](https://ff.staging.rafael.media/create) | [Staging](#test-a-staging-branch) |
 | Review branches and run their previews | [Branchline](https://branchline.staging.rafael.media), SSH `codex-dev` | [Branch graph and previews](#preview-and-edit-a-branch-graph) |
 | Use the development assistant | [Hermes](https://hermes.rafael.media) | [Connect to Hermes](#connect-to-hermes) |
+| Set a research goal and prioritize papers | [Hermes](https://hermes.rafael.media) | [Research with Hermes](#research-with-hermes) |
 
 ## Connect to Hermes
 
@@ -66,8 +67,9 @@ Obtain accounts from the operator and keep credentials out of issue/task logs.
    the clipboard. Anyone with this login can use the container terminal.
 3. For first-time setup, open the [Webapp](https://hermes.rafael.media)
    and run `hermes-connect` in **Terminal**, outside chat. Complete the
-   ChatGPT and Google prompts. Enable a provider's optional pre-reset
-   report only after confirming paid overages are off.
+   ChatGPT and Google prompts for the subscriptions you want to use.
+   Allow optional pre-reset research only for an account with paid overages
+   off. Run `hermes-connect` again to change each provider's permission.
 4. In [Desktop](https://hermesagent.com/docs/user-guide/multi-connection-desktop)
    use **Settings → Machines → Add machine → Remote machine → Sign in**.
    In [Mobile](https://hermesagent.com/docs/user-guide/mobile) use
@@ -85,27 +87,64 @@ The default **Personal Assistant** handles plans and reminders. **Developer**
 handles technical investigations on demand. The critic is a temporary
 subagent for the Sunday review. Each persistent agent has its own memories.
 
-- Start a fresh Researcher chat and type `/profile-review` or ask “Walk me
-  through my research profile one decision at a time.” Correct an assumption,
-  approve a memory edit and choose which comparison to pursue. Repeat in
-  the other agents if you want to calibrate them too.
-- Ask “Show my agenda and the first open comparison” or “Which result this
-  week would change the experiment?” Reports go to the Researcher chat.
-  The Markdown library is in `/opt/data/work/research` in the Hermes terminal.
-- Use Researcher's **Routines** to adjust times or pause work. Discovery runs
-  at 06:00 and deep research at 10:00 daily. The technology radar runs at
-  14:00 on Monday, Wednesday and Friday. Sunday synthesis is at 16:00
-  and critique at 19:00. Wednesday and Sunday at 18:00 the agent invites
-  feedback. All times follow Europe/Amsterdam, including daylight saving.
-- Open **My Library → Hermes** in Zotero. Shortlisted arXiv papers wait on
-  the server until the Mac is awake, signed in, running Zotero and connected
-  to the homelab. The importer checks every 30 minutes. Regular Zotero sync
-  handles metadata and [WebDAV](#sync-zotero-attachments) handles stored PDFs.
-  Other publications stay in the Markdown index with a manual import flag.
+In a **new Researcher chat**, type `/profile-review` or ask “Walk me through
+my research profile one decision at a time.” Correct an assumption and approve
+a memory edit. Repeat in the other agents if you want to calibrate them too.
+Use this chat for follow-ups such as “Which result this week would change
+the experiment?”
 
-The research jobs run on VM116 with the Mac asleep. They use model quota,
-including automatic reviews and chat delivery. They do not use Personal
-Intelligence. [Operations and recovery](hosts/codex-dev/hermes/README.md#researcher).
+### Choose the next question
+
+1. In Researcher's pinned **Research direction** chat, choose **Edit** on
+   the goal or use `/goal add` to refine the criteria. Pausing this goal
+   stops future work across all seven routines. **Spare research** is a
+   second goal that controls only optional work near quota reset. Keep
+   ordinary conversation in a separate chat. Each goal has a one-turn cap,
+   and **Resume** starts a turn immediately, which may finish or pause it.
+2. Open **Kanban → Research**. Raise the priority of a ready card or add an
+   unassigned one with a concrete question and success criterion. Higher
+   numbers go first, then older cards. A comment can narrow the comparison,
+   such as “Compare grasp success with the same wall-clock budget.” Leave
+   existing assignments as they are so a separate worker does not start.
+3. Check the board for run summaries. **Deep research** and **Spare research**
+   can claim the top eligible card. A complete, sourced answer moves it to **Done**.
+   If it moves to **Blocked**, inspect the reason before returning it to
+   **Ready**. Other routines use the top card for context. Open the Researcher
+   chat for regular reports. In the Hermes terminal, the Markdown library
+   is in `/opt/data/work/research`.
+
+### Adjust research routines
+
+Open Researcher's **Routines** to edit a schedule or pause a single routine.
+These are the initial times in Europe/Amsterdam, including daylight saving.
+
+| Routine | Schedule |
+|---|---|
+| Paper discovery | Daily at 06:00 |
+| Deep research | Daily at 10:00 |
+| Technology radar | Monday, Wednesday and Friday at 14:00 |
+| Research synthesis | Sunday at 16:00 |
+| Learning review | Wednesday and Sunday at 18:00, with a question for you |
+| Research critic | Sunday at 19:00 |
+| Spare research | Check at minutes 02, 17, 32 and 47 each hour |
+
+Spare research checks machine capacity and quota before sending a question
+and evidence to an approved provider. Keep secrets out of the board and goals.
+Each subscription allows up to two attempts near its weekly reset. Results
+stay in Hermes without a chat notification. Pause the spare goal or routine
+to stop future attempts. The six regular routines can still consume quota
+for research, automatic reviews and chat delivery.
+
+### Find a shortlisted paper
+
+Open **My Library → Hermes** in Zotero. Shortlisted arXiv papers wait on
+the server until the Mac is awake, signed in, running Zotero and connected
+to the homelab. The importer checks every 30 minutes. Regular Zotero sync
+handles metadata and [WebDAV](#sync-zotero-attachments) handles stored PDFs.
+Other publications stay in the Markdown index with a manual import flag.
+
+Research runs on VM116 with the Mac asleep. Personal Intelligence stays
+disconnected. See [operations and recovery](hosts/codex-dev/hermes/README.md#researcher).
 
 ## Watch and request films or series
 

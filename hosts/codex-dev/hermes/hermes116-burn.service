@@ -1,5 +1,5 @@
 [Unit]
-Description=Evaluate spare subscription allowance on VM116
+Description=Sample VM116 headroom for Hermes spare research
 After=pve-cluster.service
 
 [Service]

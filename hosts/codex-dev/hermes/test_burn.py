@@ -1,8 +1,9 @@
-import datetime as dt
-import fcntl
+"""Offline admission, consent and reset accounting. Provider parsing lives in test_quota."""
 import json
 import os
 from pathlib import Path
+import runpy
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -10,129 +11,200 @@ from unittest.mock import patch
 import burn
 
 NOW = 1_798_000_000
-
-
-def stamp(seconds):
-    return dt.datetime.fromtimestamp(NOW + seconds, dt.timezone.utc).isoformat()
-
-
-def codex(hours=9, left=35, session=20, fetched=-5):
-    return {"provider": "openai-codex", "source": "usage_api", "fetched_at": stamp(fetched),
-            "windows": [{"label": "Weekly", "used_percent": 100 - left,
-                         "resets_at": stamp(hours * 3600)},
-                        {"label": "Session", "used_percent": 100 - session,
-                         "resets_at": stamp(7200)}]}
-
-
-def google():
-    return {"status": "SUCCESS", "command": {"name": "usage", "data": {"groups": [
-        {"name": "Claude", "buckets": []},
-        {"name": "Gemini Models", "buckets": [
-            {"id": "gemini-weekly", "remaining_fraction": 0.6, "reset_time": stamp(3700)},
-            {"id": "gemini-5h", "remaining_fraction": 0.8, "reset_time": stamp(7300)}]}]}}}
+RESET = NOW + 7200
+FIRST = burn.Grant(RESET, "codex", 1)
 
 
 class BurnTest(unittest.TestCase):
-    def test_codex_limits(self):
-        for hours in (1, 8, 10):
-            self.assertEqual(burn.eligible("codex", codex(hours), NOW), NOW + hours * 3600)
-        for doc in (codex(0.5), codex(10.01), codex(left=34.9), codex(session=19.9)):
-            self.assertIsNone(burn.eligible("codex", doc, NOW))
-
-    def test_unknown_data(self):
-        no_short = codex()
-        no_short["windows"].pop()
-        for doc in (codex(fetched=-301), codex(fetched=1), codex(left=float("nan")),
-                    no_short, dict(codex(), provider="other"), dict(codex(), unavailable_reason="busy")):
-            with self.assertRaises(ValueError):
-                burn.eligible("codex", doc, NOW)
-
-    def test_google_group(self):
-        data = google()
-        self.assertEqual(burn.eligible("gemini", data, NOW), NOW + 3700)
-        groups = data["command"]["data"]["groups"]
-        self.assertEqual(burn.eligible("gemini", {"groups": groups}, NOW), NOW + 3700)
-        groups.append({"name": "Gemini other", "buckets": []})
-        with self.assertRaises(ValueError):
-            burn.eligible("gemini", data, NOW)
-
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         home = Path(tmp.name)
-        flags = {"HERMES_BURN_CODEX_MODEL": "gpt-6-sol",
-                 "HERMES_BURN_GEMINI_MODEL": "gemini-4-example"}
         for ctx in (patch.object(burn, "STATE", home),
                     patch.object(burn, "HEADROOM", home / "headroom.json"),
-                    patch.dict(os.environ, flags, clear=True)):
+                    patch.object(burn.time, "time", return_value=NOW),
+                    patch.dict(os.environ, {}, clear=True)):
             ctx.start()
             self.addCleanup(ctx.stop)
-        self.metrics = dict(host_free_gib=24, vm_free_gib=3, ssd_free_gib=200, busy=False)
-        burn.HEADROOM.write_text(json.dumps(self.metrics))
+        # Exercise the actual probe boundary without running any providers.
+        command = patch.object(burn.subprocess, "run")
+        self.probe = command.start()
+        self.addCleanup(command.stop)
+        self.probe.return_value.stdout = f"{RESET}\n".encode()
+        self.metrics = dict(host_free_gib=16, vm_free_gib=2, ssd_free_gib=90, busy=False)
+        self.headroom()
+
+    def headroom(self, age=0, **changes):
+        burn.HEADROOM.write_text(json.dumps({**self.metrics, **changes}))
+        os.utime(burn.HEADROOM, (NOW - age, NOW - age))
+
+    def consent(self, route="codex", value="included-only"):
+        (burn.STATE / f"{route}.included").write_text(value + "\n")
 
     def test_capacity_fails_closed(self):
-        for k, v in (("busy", True), ("host_free_gib", 15), ("ssd_free_gib", 89),
-                     ("vm_free_gib", 1), ("vm_free_gib", "invalid")):
-            burn.HEADROOM.write_text(json.dumps(dict(self.metrics, **{k: v})))
-            with self.assertRaises(ValueError):
-                burn.capacity()
-        burn.HEADROOM.write_text(json.dumps(self.metrics))
-        os.utime(burn.HEADROOM, (NOW, NOW))
-        with patch.object(burn.time, "time", return_value=NOW + 301), self.assertRaises(ValueError):
-            burn.capacity()
+        self.consent()
+        for key, value in (("busy", True), ("busy", 0), ("host_free_gib", 15),
+                           ("ssd_free_gib", 89), ("vm_free_gib", 1), ("vm_free_gib", "invalid"),
+                           ("host_free_gib", None), ("ssd_free_gib", float("inf")),
+                           ("host_free_gib", 10 ** 400),
+                           ("vm_free_gib", float("nan")), ("vm_free_gib", True)):
+            with self.subTest(key=key, value=value):
+                self.headroom(**{key: value})
+                self.assertIsNone(burn.available())
+        for data in ("", "not-json", "null", "[]", '{"busy": false}'):
+            burn.HEADROOM.write_text(data)
+            os.utime(burn.HEADROOM, (NOW, NOW))
+            self.assertIsNone(burn.available())
+        with patch.object(burn, "HEADROOM", burn.STATE / "missing"):
+            self.assertIsNone(burn.available())
+        self.probe.assert_not_called()
 
-    @patch.object(burn, "report", return_value="Capacity review")
-    @patch.object(burn, "usage", return_value=NOW + 7200)
-    def test_terminal_consent_is_per_provider(self, usage, report):
-        os.environ.clear()
-        (burn.STATE / "codex.included").write_text("off\n")
-        (burn.STATE / "gemini.included").write_text("included-only\n")
-        self.assertIn("codex:observe-only gemini:eligible", burn.check(False))
-        report.assert_not_called()
-        self.assertIn("report:gemini", burn.check(True))
-        self.assertEqual(report.call_args.args[:2], ("gemini", "gemini-4-hydrogen-medium"))
-        (burn.STATE / "gemini.included").write_text("off\n")
-        self.assertEqual(burn.check(True), "codex:observe-only gemini:observe-only")
-        self.assertEqual(report.call_count, 1)
+    def test_capacity_age_and_floors(self):
+        self.consent()
+        for age in (-1, 301):
+            self.headroom(age)
+            self.assertIsNone(burn.available())
+        self.probe.assert_not_called()
+        self.headroom(300)
+        self.assertEqual(burn.available(), FIRST)
 
-    @patch.object(burn, "report", return_value="Safe answer")
-    @patch.object(burn, "usage", side_effect=lambda route: NOW + (9000 if route == "codex" else 3700))
-    def test_dry_run_and_claims(self, usage, report):
-        self.assertIn("observe-only", burn.check(True))
-        os.environ.update(HERMES_BURN_CODEX_INCLUDED_ONLY="1", HERMES_BURN_GEMINI_INCLUDED_ONLY="1")
-        self.assertIn("eligible", burn.check(False))
-        report.assert_not_called()
-        self.assertIn("report:gemini", burn.check(True))
-        report.assert_called_once_with("gemini", "gemini-4-example",
-                                       {k: v for k, v in self.metrics.items() if k != "busy"})
-        report.side_effect = ValueError()
-        self.assertEqual(burn.check(True), "failed:claimed-codex")
-        self.assertIn("already-claimed", burn.check(True))
-        self.assertEqual(report.call_count, 2)
-        self.assertEqual(len(list(burn.STATE.glob("*.txt"))), 1)
-
-    @patch.object(burn, "report")
-    @patch.object(burn, "usage", side_effect=[NOW + 7200, None, None])
-    def test_recheck(self, usage, report):
+    def test_terminal_consent_is_per_provider(self):
         os.environ["HERMES_BURN_CODEX_INCLUDED_ONLY"] = "1"
-        self.assertIn("recheck", burn.check(True))
-        report.assert_not_called()
+        self.assertIsNone(burn.available())
+        self.consent(value="off")
+        self.consent("gemini", "yes")
+        self.assertIsNone(burn.available())
+        self.probe.assert_not_called()
+        self.consent("gemini")
+        self.assertEqual(burn.available(), burn.Grant(RESET, "gemini", 1))
+        self.probe.assert_called_once()
+        self.assertEqual(self.probe.call_args.args[0][-2:], ["--probe", "gemini"])
+        self.assertEqual(list(burn.STATE.glob("*.claim")), [])
+
+    def test_symlink_cannot_grant_consent(self):
+        other = burn.STATE / "other"
+        other.write_text("included-only")
+        (burn.STATE / "codex.included").symlink_to(other)
+        self.assertIsNone(burn.available())
+        self.probe.assert_not_called()
+
+    def test_probe_isolation(self):
+        os.environ.update(HOME="/other", HERMES_HOME="/other", PYTHONPATH="/other")
+        self.assertEqual(burn.usage("codex"), RESET)
+        command = self.probe.call_args.args[0]
+        self.assertEqual(command[-2:], ["--probe", "codex"])
+        options = self.probe.call_args.kwargs
+        self.assertEqual(options["env"]["HERMES_HOME"], "/opt/data")
+        self.assertEqual(options["env"]["HOME"], "/opt/data")
+        self.assertEqual(options["env"]["PYTHONPATH"], "/opt/hermes")
+        self.assertEqual(options["stdin"], subprocess.DEVNULL)
+        self.assertTrue(options["check"] and options["capture_output"])
+        self.assertEqual(os.environ["HOME"], "/other")
+        for value in (0, -1, NOW + 2999, NOW + 36001):
+            self.probe.return_value.stdout = str(value).encode()
+            self.assertIsNone(burn.usage("codex"))
+        for value in (NOW + 3000, NOW + 36000):
+            self.probe.return_value.stdout = str(value).encode()
+            self.assertEqual(burn.usage("codex"), value)
+
+    def test_cli_cannot_dispatch_or_probe_other_routes(self):
+        for args in (["--run"], ["--probe", "other"]):
+            with patch("sys.argv", ["burn.py", *args]), self.assertRaises(SystemExit) as stopped:
+                runpy.run_path(burn.__file__, run_name="__main__")
+            self.assertTrue(stopped.exception.code)
+        self.probe.assert_not_called()
+
+    def test_unavailable_route_does_not_block_another(self):
+        self.consent()
+        self.consent("gemini")
+        for first in (ValueError(), OSError(), subprocess.TimeoutExpired("probe", 50),
+                      subprocess.CalledProcessError(1, ["probe"]), None, RESET + 100):
+            with patch.object(burn, "usage", side_effect=[first, RESET]):
+                self.assertEqual(burn.available(), burn.Grant(RESET, "gemini", 1))
+        self.probe.return_value.stdout = b"unexpected quota output"
+        self.assertIsNone(burn.available())
+
+    def test_previous_single_slot_claim_blocks_this_reset(self):
+        self.consent()
+        (burn.STATE / f"codex-{RESET}.claim").touch()
+        self.assertIsNone(burn.available())
+        self.probe.return_value.stdout = str(RESET + 100).encode()
+        self.assertEqual(burn.available(), burn.Grant(RESET + 100, "codex", 1))
+
+    def test_two_slots_require_postcheck_and_fifteen_minutes(self):
+        self.consent()
+        self.assertEqual(burn.available(), FIRST)
+        FIRST.write("claim")
+        self.assertEqual(FIRST.path("claim").read_text(), str(NOW))
+        with self.assertRaises(FileExistsError):
+            FIRST.write("claim")
+        claim = FIRST.path("claim")
+        os.utime(claim, (NOW - 900, NOW - 900))
+        self.assertIsNone(burn.available())  # interrupted before post-check
+        FIRST.complete(True)
+        self.assertTrue(FIRST.path("verified").is_file())
+        os.utime(claim, (NOW - 899, NOW - 899))
+        self.assertIsNone(burn.available())
+        os.utime(claim, (NOW - 900, NOW - 900))
+        second = burn.Grant(RESET, "codex", 2)
+        self.assertEqual(burn.available(), second)
+        second.write("claim")
+        second.complete(True)
+        self.assertIsNone(burn.available())
+        self.consent("gemini")
+        self.assertEqual(burn.available(), burn.Grant(RESET, "gemini", 1))
+
+    def test_require_complete_regular_verification(self):
+        self.consent()
+        FIRST.write("claim")
+        os.utime(FIRST.path("claim"), (NOW - 900, NOW - 900))
+        target = FIRST.path("verified")
+        target.symlink_to(FIRST.path("claim"))
+        self.assertIsNone(burn.available())
+        target.unlink()
+        for value in ("", "  ", "not a verified timestamp", "1.5"):
+            target.write_text(value)
+            self.assertIsNone(burn.available())
+
+    def test_failed_or_unknown_postcheck_closes_reset(self):
+        self.consent()
+        FIRST.write("claim")
+        os.utime(FIRST.path("claim"), (NOW - 1000, NOW - 1000))
+        for success, result in ((False, RESET), (True, None), (True, RESET + 1),
+                                (True, ValueError()), (True, OSError()),
+                                (True, subprocess.TimeoutExpired("probe", 50))):
+            with self.subTest(success=success, result=result):
+                with patch.object(burn, "usage", side_effect=[result]):
+                    FIRST.complete(success)
+                self.assertFalse(FIRST.path("verified").exists())
+                self.assertIsNone(burn.available())
+        self.consent(value="off")
+        FIRST.complete(True)
+        self.consent()
+        self.assertIsNone(burn.available())
+
+    def test_recheck(self):
+        self.consent()
+        FIRST.recheck()
+        for response in (None, RESET + 1):
+            with patch.object(burn, "usage", return_value=response), self.assertRaises(ValueError):
+                FIRST.recheck()
+        self.headroom(busy=True)
+        with self.assertRaises(ValueError):
+            FIRST.recheck()
+        self.headroom()
+        self.consent(value="off")
+        self.probe.reset_mock()
+        with self.assertRaises(ValueError):
+            FIRST.recheck()
+        self.probe.assert_not_called()
 
     def test_exclusion(self):
-        with (burn.STATE / ".lock").open("a") as f, patch("sys.argv", ["burn.py", "--run"]), \
-                patch.object(os, "umask"):
-            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            self.assertEqual(burn.main(), "skip:locked")
-
-    @patch.object(burn.subprocess, "run")
-    def test_google_settings(self, run):
-        run.return_value.stdout = b'{"status":"SUCCESS","response":"capacity report"}'
-        self.assertEqual(burn.report("gemini", "gemini-4-example", {}), "capacity report")
-        command = run.call_args.args[0]
-        policy = json.loads(command[command.index("--settings") + 1])
-        self.assertFalse(policy["useG1Credits"])
-        self.assertIn("command(*)", policy["permissions"]["deny"])
-        self.assertIn("mcp(*)", policy["permissions"]["deny"])
+        with burn.lock():
+            with self.assertRaises(BlockingIOError):
+                burn.lock()
+        with burn.lock() as handle:
+            self.assertFalse(handle.closed)
 
 
 if __name__ == "__main__":

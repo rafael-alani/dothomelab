@@ -42,27 +42,38 @@ account setting. Other clients on a shared subscription affect its quota.
   subscription is not an API key. No paid fallback is configured.
 - The [mobile connector](https://hermesagent.com/docs/user-guide/mobile)
   handles phone pairing. Enable push only from the desired phone.
-- The PVE timer checks once per quarter hour. It passes only available
-  host memory and SSD space through QGA. VM116 records that sample and its
-  own memory and activity in a transient, read-only container mount. The
-  service invokes the quota checker directly. No SSH key or PVE token is
-  available to Hermes. Read-only usage checks can occur before opt-in.
-- The policy requires fresh known session and weekly windows, 35% weekly
-  and 20% short-window remaining, 50 minutes to 10 hours until weekly reset,
-  at least 16 GiB available host RAM, 2 GiB available VM RAM and 90 GiB free
-  SSD. It skips common builds, tests, Codex execution and high VM load.
-  This heuristic cannot detect every interactive task. It claims the
-  earliest eligible window before generation, with one job per check and
-  per provider reset time. An interrupted or failed claim is retained.
-  Thresholds cannot guarantee the final remaining balance.
-- The job generates one short private capacity review based only on numeric
-  measurements. View reports in the Webapp terminal under `/opt/data/burn`.
-  There is no automatic commit, preview, publication or delivery to others.
-  Missing or changed provider schemas skip work. Review both CLI schemas
-  when upgrading. The Codex client uses the pinned Hermes internal API.
-  For immediate suspension, disable the timer on PVE and check whether
-  an already claimed report is running. Turn either provider off by
-  rerunning the setup command.
+
+### Spare research
+
+The **Spare research** Routine replaces the capacity report and uses the
+existing per-provider opt-ins. It checks at minutes 02, 17, 32 and 47 each
+hour in Europe/Amsterdam. Delivery stays local. A skipped check does not
+start a research turn. Pause the spare goal or Routine to suspend future
+work. Check any running card separately. Use `hermes-connect` to revoke
+permission for one provider.
+
+- The PVE timer samples host memory and SSD space every 15 minutes. QGA
+  passes only those totals to VM116, which adds guest memory and activity
+  to a transient read-only mount. [Admission](burn.py) requires a sample
+  no older than five minutes. Hermes handles quota and generation.
+  Keep at least 16 GiB available host RAM, 2 GiB available VM RAM and 90 GiB
+  free SSD. The activity check skips high load, common builds, tests and
+  Codex work. It can miss interactive use.
+- [Quota checks](quota.py) require 50 minutes to 10 hours until weekly reset,
+  at least 35% weekly quota and 20% of the five-hour window remaining.
+  Only Pro and ProLite may use a weekly-only Codex response, after checking
+  the plan and raw windows against the usage API. Unknown, stale or
+  contradictory data skips work. Allow at most two attempts per subscription
+  per weekly reset, at least 15 minutes apart. A second attempt requires a
+  successful first run and a successful quota recheck afterward. Keep the
+  claim and verification records in `/opt/data/burn`. Concurrent use can
+  reduce the remaining balance below these thresholds.
+- Codex uses `gpt-6-sol` with 12 iterations and an interrupt after 480 seconds.
+  Background review can add time and quota. [Gemini](research/gemini.py)
+  requires authenticated `agy` with included usage. It receives a short
+  question, objective and up to two matching arXiv abstracts. The review
+  must cite a supplied source and quote a matching passage. This establishes
+  abstract-level evidence only. Neither path uses a fallback model.
 
 ## Provision or recover
 
@@ -114,7 +125,7 @@ and Gemini skill. Redeploying leaves existing private settings alone.
 Use `node clients/codex-dev/check-hermes.mjs` from the Mac with Node 22+
 and the SSH host key already verified. It exercises native sign-in, a
 session socket and logout without printing the secrets or invoking a model.
-Run `python3 -B -m unittest -v test_burn.py` in this directory.
+Run `python3 -B -m unittest -v test_burn.py test_quota.py` in this directory.
 
 ## Recovery limits and rollback
 
@@ -132,8 +143,9 @@ Run `python3 -B -m unittest -v test_burn.py` in this directory.
   Check the two internal certificates before December 2028. If private
   material is lost, plan explicit re-enrollment and replacement with the
   owner. Do not overwrite or silently rotate it.
-- Disable `hermes116-burn.timer` first. The timer points to the scoped
-  release under `/opt/dothomelab-hermes/current`. For a gateway rollback,
+- Pause the Researcher routines and check active runs before rollback.
+  Disable `hermes116-burn.timer` on PVE. Its release lives under
+  `/opt/dothomelab-hermes/current`. For a gateway rollback,
   withdraw only the dedicated NPM include after verifying its exact contents,
   test Nginx and reload. Use `docker compose stop` from the verified
   `/opt/hermes-116/current` project on VM116. Leave all state, unrelated
@@ -147,23 +159,43 @@ Run `python3 -B -m unittest -v test_burn.py` in this directory.
 Three native Hermes profiles share the gateway and the existing model login.
 The default profile is Personal Assistant. Only Researcher has recurring work.
 Developer has no Branchline integration. The [user guide](../../../USER_DOC.md#research-with-hermes)
-covers the review conversation, schedule and Zotero. No Obsidian, external
-memory, n8n or Personal Intelligence connection is needed. The separate
-pre-reset capacity report keeps its original consent and purpose.
+covers goals, scheduling, the review conversation and Zotero. Obsidian,
+external memory, n8n and Personal Intelligence remain disconnected.
 
 The private appdata is authoritative. Preserve `SOUL.md`, `memories/`,
 `skills/`, `profile.yaml`, `profiles/{researcher,developer}/` (including
-jobs, plugins, sessions and settings), and `work/research/` with the rest of
-the gateway. The initial agenda and personal files are deliberately outside
-Git. Do not reseed restored profiles. Restore a consistent copy with schedules
-suspended in isolation before enabling a single gateway owner.
+jobs, plugins, sessions, goal bindings and settings), `kanban/boards/research/`,
+`burn/` and `work/research/` with the rest of the gateway. The initial
+agenda and personal files stay outside Git. Do not reseed restored profiles.
+Restore a consistent copy with schedules suspended in isolation before
+enabling a single gateway owner.
 
-### Implementation
+### Goals and the Research board
+
+Two [pinned Researcher chats](research/direction.py) hold editable goals.
+**Research direction** governs the six scheduled routines and all spare work.
+**Spare research** adds a second condition for spare work alone. Use **Edit**
+or `/goal add` to adjust the criteria. An ordinary chat turn can consume the
+one-turn limit. Use a separate chat for discussion. Scheduled notes preserve
+the turn budget.
+
+The [Research board](research/board.py) is shared across profiles. Each run
+records a receipt and considers the highest-priority ready question, oldest
+first on ties. Deep and spare research can claim that card directly. A
+complete, sourced result closes it. Partial results, abstract-only Gemini
+checks and failures move it to Blocked for review. Other routines
+leave the question open. Edit a card in Hermes or run
+`hermes kanban --board research edit <id> --priority 20`. Add new questions
+as unassigned scratch cards. Keep `kanban.default_assignee` unset and reserve
+`research-queue` and `research-routine` as names without profiles. Assigning
+a real profile can launch a native Kanban worker outside this schedule.
+Keep `database.journal_mode: delete` in every profile on virtiofs.
+
+### Enrollment and checks
 
 - [Research setup](research/setup.py) seeds fresh profiles only. It refuses
   existing libraries, memories, customized personas and non-fresh named
-  settings. It is not a migration or a replacement for a backup. To set up
-  an empty gateway, first create the named profiles as `hermes` with
+  settings. To set up an empty gateway, create the named profiles as `hermes` with
   `hermes profile create researcher --no-alias --no-credentials` and the
   equivalent command for `developer`. They use native default OAuth fallback.
 - Run the release's `research/setup.py` from its own directory in the gateway,
@@ -173,9 +205,37 @@ suspended in isolation before enabling a single gateway owner.
   `memories/USER.md` and `memories/MEMORY.md` to text. `library` maps relative
   Markdown paths to text. `queue` lists bare arXiv IDs. Keep this stream off
   disk and out of logs. Run `python -B setup.py schedule` with
-  `HERMES_HOME=/opt/data/profiles/researcher` after seeding. Use a disposable
-  copy of the code in the container or a read-only mount of the release's
-  research directory. Existing routine names are skipped. New jobs start paused.
+  `HERMES_HOME=/opt/data/profiles/researcher` after seeding. Compose mounts the
+  release at `/opt/homelab/research` read-only. Setup skips existing routine
+  names and creates the six regular routines paused.
+
+For a seeded Researcher, use the prepared release on VM116. Check the
+intended `DEPLOYED_COMMIT`, retain the previous release, and confirm that
+no research turn is in flight. Enroll with only the gateway stopped so
+the enrollment process owns the session database. Leave ingress running.
+Stop on any error and inspect the existing bindings before retrying.
+
+```bash
+set -e
+docker compose config --quiet
+docker compose stop hermes
+docker compose run -T --rm --no-deps --user hermes \
+  -e HOME=/opt/data -e HERMES_HOME=/opt/data/profiles/researcher \
+  -e PYTHONPATH=/opt/hermes:/opt/homelab -w /opt/hermes \
+  --entrypoint /opt/hermes/.venv/bin/python hermes -B -m research.enroll
+docker compose config --quiet
+docker compose up -d --wait --no-deps hermes
+```
+
+Enrollment preserves the six existing routines, including edited prompts
+and times. Check both goals, the Research board and all seven routines.
+Keep the goal sessions, `research-goals.json`, `research-routines.json`,
+`scripts/research-quota.py` and the board's
+`research-session` together during recovery. Investigate missing bindings
+or a conflicting board before any new enrollment.
+
+### Execution and rollback
+
 - The [profile plugin](research/plugin/__init__.py) supports read, create
   and append on bounded Markdown files and queues validated IDs with exclusive
   creation. The [reader](research/plugin/arxiv.py) uses a fixed arXiv origin,
@@ -194,14 +254,18 @@ suspended in isolation before enabling a single gateway owner.
   A changed upstream source fails preparation until reviewed. Test a new image
   with a real isolated profile before changing the pinned checksum.
 - Check all three agent titles and the Researcher tool list, then run one
-  bounded routine. Verify a new private note, native review usage and chat
-  delivery before resuming the other five. `bot-chat` performs another agent
-  turn. It can queue a report until the agent chat is available. If validation
-  fails, pause the routines. For rollback, use the previous verified release's
-  Compose file, run `docker compose config --quiet`, then
+  bounded regular routine. Verify the card summary, private note, native
+  review usage and chat delivery. `bot-chat` performs another agent turn.
+  It can queue a report until the agent chat is available. Check spare work
+  separately against an eligible reset window. A successful capacity check
+  cannot demonstrate model execution or a successful quota recheck.
+- If validation fails, pause all seven routines. An older gateway can ignore
+  the goal and board checks. Keep the spare routine paused and the old
+  capacity-report timer disabled during rollback. From the previous verified
+  release run `docker compose config --quiet`, then
   `docker compose up -d --wait --no-deps hermes` and verify authentication.
-  Repoint the VM release link after validation. The old image behavior skips
-  cron review. Preserve all personal files and learned edits.
+  Repoint the VM release link after validation. Preserve all personal files,
+  completed work and learned edits.
 
 ### Zotero on the Mac
 
@@ -230,19 +294,12 @@ and move its plist out of `~/Library/LaunchAgents` before next login.
 This leaves all existing items and attachments intact. Removing a collection
 membership in Zotero is independent of deleting an item from the library.
 
-### Release references on 2026-12-26
+### Release ownership
 
-The operator owns both active releases. VM116 uses
-`/opt/hermes-116/releases/d17eff45321714f7a4820431576416232fcd3a49`
-(262,799 bytes including the generated overlay). PVE retains its source
-under `/opt/dothomelab-hermes/releases/d17eff45321714f7a4820431576416232fcd3a49`
-(84,653 bytes). The prior VM116 directory
-`/opt/hermes-116/releases/0b7026a202521a3a3033b18f23816e40bf5129f3`
-(18,643 bytes) still supplies the live ingress and the previous gateway
-configuration. Its PVE counterpart (44,259 bytes) runs the quota timer.
-Review these references at the next upgrade or by 2027-01-26. Retire only
-after their consumers move, a replacement rollback passes validation and
-the owner approves retirement. No image, release or backup was pruned.
-During the change rpool free space fell by about 23 MiB and vault by about
-13 GiB fleet-wide. Pool deltas include unrelated activity. The release
-sizes above describe the Hermes files only.
+The operator tracks the active PVE and VM116 releases through
+`/opt/dothomelab-hermes/current` and `/opt/hermes-116/current`, respectively.
+Verify both targets and their `DEPLOYED_COMMIT` files. Inspect the gateway
+and ingress bind sources separately. Ingress can still use a prior release
+after a gateway-only update. Follow the [retention lifecycle](../../../docs/operations.md#retention-lifecycle)
+before retiring any release, including confirmation of remaining consumers,
+verified rollback coverage and owner approval.
