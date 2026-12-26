@@ -78,6 +78,35 @@ Obtain accounts from the operator and keep credentials out of issue/task logs.
    standalone task for Google. See the [provider and reset policy](hosts/codex-dev/hermes/README.md).
    Your regular Codex workstation and its Branchline worker remain separate.
 
+## Research with Hermes
+
+Open [Hermes](https://hermes.rafael.media) and choose **Researcher** in Agents.
+The default **Personal Assistant** handles plans and reminders. **Developer**
+handles technical investigations on demand. The critic is a temporary
+subagent for the Sunday review. Each persistent agent has its own memories.
+
+- Start a fresh Researcher chat and type `/profile-review` or ask “Walk me
+  through my research profile one decision at a time.” Correct an assumption,
+  approve a memory edit and choose which comparison to pursue. Repeat in
+  the other agents if you want to calibrate them too.
+- Ask “Show my agenda and the first open comparison” or “Which result this
+  week would change the experiment?” Reports go to the Researcher chat.
+  The Markdown library is in `/opt/data/work/research` in the Hermes terminal.
+- Use Researcher's **Routines** to adjust times or pause work. Discovery runs
+  at 06:00 and deep research at 10:00 daily. The technology radar runs at
+  14:00 on Monday, Wednesday and Friday. Sunday synthesis is at 16:00
+  and critique at 19:00. Wednesday and Sunday at 18:00 the agent invites
+  feedback. All times follow Europe/Amsterdam, including daylight saving.
+- Open **My Library → Hermes** in Zotero. Shortlisted arXiv papers wait on
+  the server until the Mac is awake, signed in, running Zotero and connected
+  to the homelab. The importer checks every 30 minutes. Regular Zotero sync
+  handles metadata and [WebDAV](#sync-zotero-attachments) handles stored PDFs.
+  Other publications stay in the Markdown index with a manual import flag.
+
+The research jobs run on VM116 with the Mac asleep. They use model quota,
+including automatic reviews and chat delivery. They do not use Personal
+Intelligence. [Operations and recovery](hosts/codex-dev/hermes/README.md#researcher).
+
 ## Watch and request films or series
 
 1. Search Jellyfin first and play the title if available.

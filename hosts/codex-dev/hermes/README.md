@@ -141,3 +141,108 @@ Run `python3 -B -m unittest -v test_burn.py` in this directory.
   change. Retain the Homarr snapshot until the owner accepts the tile and
   scheduled recovery is verified. Undo only the tile's own rows in a reviewed
   transaction if needed. Avoid rolling back newer board edits.
+
+## Researcher
+
+Three native Hermes profiles share the gateway and the existing model login.
+The default profile is Personal Assistant. Only Researcher has recurring work.
+Developer has no Branchline integration. The [user guide](../../../USER_DOC.md#research-with-hermes)
+covers the review conversation, schedule and Zotero. No Obsidian, external
+memory, n8n or Personal Intelligence connection is needed. The separate
+pre-reset capacity report keeps its original consent and purpose.
+
+The private appdata is authoritative. Preserve `SOUL.md`, `memories/`,
+`skills/`, `profile.yaml`, `profiles/{researcher,developer}/` (including
+jobs, plugins, sessions and settings), and `work/research/` with the rest of
+the gateway. The initial agenda and personal files are deliberately outside
+Git. Do not reseed restored profiles. Restore a consistent copy with schedules
+suspended in isolation before enabling a single gateway owner.
+
+### Implementation
+
+- [Research setup](research/setup.py) seeds fresh profiles only. It refuses
+  existing libraries, memories, customized personas and non-fresh named
+  settings. It is not a migration or a replacement for a backup. To set up
+  an empty gateway, first create the named profiles as `hermes` with
+  `hermes profile create researcher --no-alias --no-credentials` and the
+  equivalent command for `developer`. They use native default OAuth fallback.
+- Run the release's `research/setup.py` from its own directory in the gateway,
+  as UID 10000 with `HOME=/opt/data`. Use `python -B setup.py seed` with
+  `HERMES_HOME=/opt/data` and an operator-reviewed **private** JSON stream.
+  Each of `default`, `researcher` and `developer` maps `SOUL.md`,
+  `memories/USER.md` and `memories/MEMORY.md` to text. `library` maps relative
+  Markdown paths to text. `queue` lists bare arXiv IDs. Keep this stream off
+  disk and out of logs. Run `python -B setup.py schedule` with
+  `HERMES_HOME=/opt/data/profiles/researcher` after seeding. Use a disposable
+  copy of the code in the container or a read-only mount of the release's
+  research directory. Existing routine names are skipped. New jobs start paused.
+- The [profile plugin](research/plugin/__init__.py) supports read, create
+  and append on bounded Markdown files and queues validated IDs with exclusive
+  creation. The [reader](research/plugin/arxiv.py) uses a fixed arXiv origin,
+  a bounded subprocess and no redirects. The installed keyless search backend
+  only searches. Never infer full text from a search snippet. No shell, general
+  file tools or MCP are assigned to these jobs. Only the critic routine gets
+  delegation. This is a tool policy within a single trusted gateway account.
+  Profiles share an OS identity. Never expose the gateway to untrusted users.
+- The pinned image hardcodes cron review suppression. Before Compose starts,
+  [the overlay generator](research/scheduler_overlay.py) verifies the upstream
+  file hash, compiles the change and mounts the result read-only. Only Researcher
+  cron has review suppression off and both thresholds set to one. The native
+  review still needs an eligible turn or tool use. The job waits up to 180
+  seconds for an active review before teardown. Review may cost extra quota
+  even if nothing is worth saving. Interactive settings stay at their defaults.
+  A changed upstream source fails preparation until reviewed. Test a new image
+  with a real isolated profile before changing the pinned checksum.
+- Check all three agent titles and the Researcher tool list, then run one
+  bounded routine. Verify a new private note, native review usage and chat
+  delivery before resuming the other five. `bot-chat` performs another agent
+  turn. It can queue a report until the agent chat is available. If validation
+  fails, pause the routines. For rollback, use the previous verified release's
+  Compose file, run `docker compose config --quiet`, then
+  `docker compose up -d --wait --no-deps hermes` and verify authentication.
+  Repoint the VM release link after validation. The old image behavior skips
+  cron review. Preserve all personal files and learned edits.
+
+### Zotero on the Mac
+
+The [importer](../../../clients/codex-dev/hermes_zotero.py) uses the approved
+local Zotero client. It pulls only validated identifiers from the private
+queue using the Mac's existing SSH trust. No Zotero credentials enter Hermes.
+It searches the personal library by identifier and title, reuses matches,
+and only uploads open arXiv PDFs for its own new records. Existing items
+without attachments remain metadata-only. Review those manually. An offline
+Mac or closed Zotero delays imports without interrupting server research.
+
+From the canonical checkout, with Zotero open, local API authorized and
+the LAN or VPN reachable, run each step separately. Verify queue counts,
+then run again with `--apply`, `--verify` and finally `--install`. A batch
+has at most ten papers. Repeat apply until the queue is clear.
+
+```bash
+~/.local/share/uv/tools/zotero-mcp-server/bin/python -IB clients/codex-dev/hermes_zotero.py --dry-run
+```
+
+The installer stages the script beside private deduplication receipts in
+`~/Library/Application Support/Hermes Zotero/`. Reinstall after an upgrade.
+The login agent `media.rafael.hermes-zotero` checks every 30 minutes. To
+stop it use `launchctl bootout gui/$(id -u)/media.rafael.hermes-zotero`
+and move its plist out of `~/Library/LaunchAgents` before next login.
+This leaves all existing items and attachments intact. Removing a collection
+membership in Zotero is independent of deleting an item from the library.
+
+### Release references on 2026-12-26
+
+The operator owns both active releases. VM116 uses
+`/opt/hermes-116/releases/d17eff45321714f7a4820431576416232fcd3a49`
+(262,799 bytes including the generated overlay). PVE retains its source
+under `/opt/dothomelab-hermes/releases/d17eff45321714f7a4820431576416232fcd3a49`
+(84,653 bytes). The prior VM116 directory
+`/opt/hermes-116/releases/0b7026a202521a3a3033b18f23816e40bf5129f3`
+(18,643 bytes) still supplies the live ingress and the previous gateway
+configuration. Its PVE counterpart (44,259 bytes) runs the quota timer.
+Review these references at the next upgrade or by 2027-01-26. Retire only
+after their consumers move, a replacement rollback passes validation and
+the owner approves retirement. No image, release or backup was pruned.
+During the change rpool free space fell by about 23 MiB and vault by about
+13 GiB fleet-wide. Pool deltas include unrelated activity. The release
+sizes above describe the Hermes files only.

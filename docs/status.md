@@ -1,14 +1,31 @@
 # Project status
 
+Verified **2026-12-26**, 16:55 Europe/Amsterdam, [Hermes research](../hosts/codex-dev/hermes/README.md#researcher).
+The VM116 gateway uses `d17eff4`. Its ingress and the independent PVE
+quota timer still use `0b7026a`. All three agent titles and memory files
+were present. Six Researcher routines reported future Amsterdam times.
+One manual trigger of the scheduled deep dive used native model access,
+keyless search and the arXiv reader. It wrote a paper note, experiment
+and daily report. The usage store recorded a background review. That
+review edited the research skill, and the private Bot Chat had two
+messages. The generic web extractor could not extract with the configured
+search-only provider. Ten existing Zotero records were filed and one
+new preprint imported with its PDF. All eleven local files were present
+and all eleven attachment checksums matched WebDAV archives. The Mac
+importer's first launchd run exited zero. Authentication, socket and
+logout checks passed after gateway replacement. The other five scheduled
+jobs, physical phone, offsite use, another Zotero client and restore
+of these new files remain untested. No Personal Intelligence integration.
+
 Deployed **2026-12-26** [Hermes on VM116](../hosts/codex-dev/hermes/README.md).
-VM runtime and PVE quota timer use `0b7026a`. The CT110 route and tile
+At initial deployment the VM runtime and PVE quota timer used `0b7026a`. The CT110 route and tile
 helper used `f59c63d`. From the Mac, a native authorization code exchange,
 mobile login header, authenticated session list and WebSocket application
 message passed. Guests and revoked sessions received 401. Direct VM ingress
 without a client certificate was rejected. The private Admin tile and mobile
 connector were present. The first quota check reported no provider logins.
 Account consent, live model calls, the physical phone and push delivery,
-offsite VPN access and restore are still unverified. Pulse reported VM116
+offsite VPN access and restore were unverified at that point. Pulse reported VM116
 online, with no Docker agent inside that VM. The fleet check also lacked
 command capability on Servarr and Staging. Both previous Skill Circuits
 containers, the implementation worker and two staging previews remained up.
