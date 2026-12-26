@@ -1,8 +1,32 @@
 # Project status
 
-Verified **2026-12-26**, 16:55 Europe/Amsterdam, [Hermes research](../hosts/codex-dev/hermes/README.md#researcher).
-The VM116 gateway uses `d17eff4`. Its ingress and the independent PVE
-quota timer still use `0b7026a`. All three agent titles and memory files
+Verified **2026-12-26**, 17:33 Europe/Amsterdam, [Research controls](../USER_DOC.md#choose-the-next-question).
+The Hermes gateway and PVE sampler run `8b4f085`. Ingress still uses
+`0b7026a`. PVE writes fresh capacity samples only. Researcher kept all six
+scheduled routines and added **Spare research**. The authenticated Webapp
+showed two pinned Goal chats and the shared Research board. Nine open
+questions were imported. A live Learning review produced a source-linked
+question about the highest priority, a Done card, a matching Goal note,
+a background review and two new Bot Chat messages. Both SQLite checks
+passed. The manual and 17:32 scheduled spare checks both skipped silently
+with no quota claims. Host and VM headroom passed. The usage
+reader accepted the weekly-only Codex response outside the eligible
+window. Gemini lacked authentication. An eligible run, evidence readback,
+limits, edits and pauses were exercised with disposable data and simulated
+quota. Live pre-reset spending remains untested.
+
+The gateway was healthy. The Mac passed private Webapp login, socket and
+logout checks. The Admin tile and Staging Homarr matched. Pulse reported
+VM116 online without per-container coverage. The fleet check still lacked
+command support on Servarr and Staging. Only the gateway and ingress
+remained in the Hermes Compose project. The operator retains `d17eff4`
+for gateway rollback and the old PVE release for rollback and active VM
+ingress until the [release retirement conditions](../hosts/codex-dev/hermes/README.md#release-ownership)
+are met. Keep spare work paused on older code.
+
+Earlier verification **2026-12-26**, 16:55 Europe/Amsterdam, [Hermes research](../hosts/codex-dev/hermes/README.md#researcher).
+The VM116 gateway used `d17eff4`. Its ingress and the independent PVE
+quota timer used `0b7026a`. All three agent titles and memory files
 were present. Six Researcher routines reported future Amsterdam times.
 One manual trigger of the scheduled deep dive used native model access,
 keyless search and the arXiv reader. It wrote a paper note, experiment
@@ -13,9 +37,9 @@ search-only provider. Ten existing Zotero records were filed and one
 new preprint imported with its PDF. All eleven local files were present
 and all eleven attachment checksums matched WebDAV archives. The Mac
 importer's first launchd run exited zero. Authentication, socket and
-logout checks passed after gateway replacement. The other five scheduled
+logout checks passed after gateway replacement. At that point the other five scheduled
 jobs, physical phone, offsite use, another Zotero client and restore
-of these new files remain untested. No Personal Intelligence integration.
+of these new files were untested. No Personal Intelligence integration.
 
 Deployed **2026-12-26** [Hermes on VM116](../hosts/codex-dev/hermes/README.md).
 At initial deployment the VM runtime and PVE quota timer used `0b7026a`. The CT110 route and tile
