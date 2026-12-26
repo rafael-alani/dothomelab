@@ -69,6 +69,27 @@ class CycleTests(unittest.TestCase):
         self.assertEqual(len(list((self.root / "daily").iterdir())), 1)
         self.assertIn("Done", self.db.messages.read_transcript(c.goal[0])[-1].content)
 
+    def test_partial_progress_moves_to_next_card_then_stops_when_empty(self):
+        c = self.begin()
+        c.before_model(self.agent)
+        c.finish("[OPEN] Evidence gap https://arxiv.org/abs/2501.09747")
+        c.close()
+        with self.f.board._open() as (db, _):
+            self.assertEqual(self.f.board.kb.get_task(db, c.task.id).status, "blocked")
+        self.assertTrue(c.grant.path("verified").exists())
+        old = time.time() - 901
+        os.utime(c.grant.path("claim"), (old, old))
+        other = self.begin()
+        self.assertEqual(other.grant.slot, 2)
+        self.assertIn("Question B", other.context)
+        other.before_model(self.agent)
+        other.finish("Second finding https://arxiv.org/abs/2501.09747")
+        other.close()
+        self.assertIsNone(self.f.board.peek())
+        self.usage.reset_mock()
+        self.assertFalse(self.f.Cycle(self.job, "empty").begin(self.runtime, {}))
+        self.usage.assert_not_called()
+
     def test_routine_independent(self):
         c = self.begin("B")
         self.assertIn("Check A", c.context)

@@ -59,15 +59,20 @@ permission for one provider.
   Keep at least 16 GiB available host RAM, 2 GiB available VM RAM and 90 GiB
   free SSD. The activity check skips high load, common builds, tests and
   Codex work. It can miss interactive use.
-- [Quota checks](quota.py) require 50 minutes to 10 hours until weekly reset,
-  at least 35% weekly quota and 20% of the five-hour window remaining.
+- [Quota checks](quota.py) allow starts from 10 hours to 50 minutes before
+  the provider's weekly reset. Weekly quota and any reported five-hour
+  quota must each have **more than 20% remaining**. A single run can cross
+  the threshold. A five-hour reset alone never triggers spending.
   Only Pro and ProLite may use a weekly-only Codex response, after checking
   the plan and raw windows against the usage API. Unknown, stale or
-  contradictory data skips work. Allow at most two attempts per subscription
-  per weekly reset, at least 15 minutes apart. A second attempt requires a
-  successful first run and a successful quota recheck afterward. Keep the
-  claim and verification records in `/opt/data/burn`. Concurrent use can
-  reduce the remaining balance below these thresholds.
+  contradictory data skips work.
+- Each check can start one eligible **Ready** card. Spare runs cannot overlap.
+  Starts are at least 15 minutes apart, which allows at most 37 starts in
+  the 550-minute window. Further work requires a valid quota recheck after
+  the previous run. A failed, interrupted or unverified run closes spare
+  spending for that provider and weekly reset. Each new weekly reset has
+  separate accounting. Unused opportunities expire. Keep the claim and
+  verification records in `/opt/data/burn`.
 - Codex uses `gpt-6-sol` with 12 iterations and an interrupt after 480 seconds.
   Background review can add time and quota. [Gemini](research/gemini.py)
   requires authenticated `agy` with included usage. It receives a short
@@ -176,15 +181,17 @@ Two [pinned Researcher chats](research/direction.py) hold editable goals.
 **Research direction** governs the six scheduled routines and all spare work.
 **Spare research** adds a second condition for spare work alone. Use **Edit**
 or `/goal add` to adjust the criteria. An ordinary chat turn can consume the
-one-turn limit. Use a separate chat for discussion. Scheduled notes preserve
-the turn budget.
+one-turn limit. Discuss new ideas in a separate chat, then edit the existing
+goal and board cards. Scheduled notes preserve the turn budget. Closing a
+card leaves the goals unchanged and sends no separate completion alert.
 
 The [Research board](research/board.py) is shared across profiles. Each run
 records a receipt and considers the highest-priority ready question, oldest
 first on ties. Deep and spare research can claim that card directly. A
 complete, sourced result closes it. Partial results, abstract-only Gemini
-checks and failures move it to Blocked for review. Other routines
-leave the question open. Edit a card in Hermes or run
+checks and failures move it to **Blocked** for review. A sourced partial
+result with a valid quota recheck allows the next eligible **Ready** card
+to advance. Other routines leave the question open. Edit a card in Hermes or run
 `hermes kanban --board research edit <id> --priority 20`. Add new questions
 as unassigned scratch cards. Keep `kanban.default_assignee` unset and reserve
 `research-queue` and `research-routine` as names without profiles. Assigning

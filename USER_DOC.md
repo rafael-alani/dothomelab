@@ -95,23 +95,29 @@ the experiment?”
 
 ### Choose the next question
 
-1. In Researcher's pinned **Research direction** chat, choose **Edit** on
-   the goal or use `/goal add` to refine the criteria. Pausing this goal
-   stops future work across all seven routines. **Spare research** is a
-   second goal that controls only optional work near quota reset. Keep
-   ordinary conversation in a separate chat. Each goal has a one-turn cap,
-   and **Resume** starts a turn immediately, which may finish or pause it.
+1. Discuss a new idea in a **new Researcher chat**. Then update the existing
+   pinned **Research direction** goal with **Edit** or `/goal add` and add
+   the next questions to the board. Pausing this goal stops future work
+   across all seven routines. The pinned **Spare research** goal controls
+   only optional work near quota reset. Each goal has a one-turn cap.
+   **Resume** starts a turn immediately, which may finish or pause the goal.
+   Pinning keeps a chat visible and prevents auto-archiving. Unpinning it
+   leaves the routine bindings intact. For a separate, finite task, use
+   `/goal <objective and completion criteria>` in a new chat. It starts
+   right away and reports completion there. It does not replace either
+   scheduled goal.
 2. Open **Kanban → Research**. Raise the priority of a ready card or add an
    unassigned one with a concrete question and success criterion. Higher
    numbers go first, then older cards. A comment can narrow the comparison,
    such as “Compare grasp success with the same wall-clock budget.” Leave
    existing assignments as they are so a separate worker does not start.
 3. Check the board for run summaries. **Deep research** and **Spare research**
-   can claim the top eligible card. A complete, sourced answer moves it to **Done**.
-   If it moves to **Blocked**, inspect the reason before returning it to
-   **Ready**. Other routines use the top card for context. Open the Researcher
-   chat for regular reports. In the Hermes terminal, the Markdown library
-   is in `/opt/data/work/research`.
+   can claim the top eligible card. A complete, sourced answer moves it to
+   **Done**. Partial findings move to **Blocked** for review so the next
+   **Ready** question can advance. Read the reason and refine the question
+   before returning it to **Ready**. Completing a card leaves both goals
+   unchanged. There is no separate completion alert. Check the Researcher
+   chat for regular reports or `/opt/data/work/research` for the Markdown notes.
 
 ### Adjust research routines
 
@@ -128,10 +134,18 @@ These are the initial times in Europe/Amsterdam, including daylight saving.
 | Research critic | Sunday at 19:00 |
 | Spare research | Check at minutes 02, 17, 32 and 47 each hour |
 
-Spare research checks machine capacity and quota before sending a question
-and evidence to an approved provider. Keep secrets out of the board and goals.
-Each subscription allows up to two attempts near its weekly reset. Results
-stay in Hermes without a chat notification. Pause the spare goal or routine
+Spare research can start one **Ready** card per check from 10 hours to 50
+minutes before the provider's weekly reset. Starts are at least 15 minutes
+apart, so at most 37 fit in that window. Both weekly quota and any reported
+five-hour quota must have **more than 20% left**. A run can cross that
+threshold. A five-hour reset alone never triggers work.
+
+Spare results stay in Kanban, the goal chat and the library. Hermes
+does not redeem saved resets or buy credits.
+Checks require machine capacity and provider permission. The provider
+receives a question and evidence, so keep secrets out of goals and cards.
+Failed or interrupted runs and missing quota confirmation stop spare work
+for that provider until a new weekly window. Pause the spare goal or routine
 to stop future attempts. The six regular routines can still consume quota
 for research, automatic reviews and chat delivery.
 

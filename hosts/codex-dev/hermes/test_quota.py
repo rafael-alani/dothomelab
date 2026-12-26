@@ -16,7 +16,7 @@ def stamp(offset):
     return dt.datetime.fromtimestamp(NOW + offset, dt.timezone.utc)
 
 
-def codex(plan="pro_lite", reset=3600, weekly=35, short=None):
+def codex(plan="pro_lite", reset=3600, weekly=32, short=None):
     raw = dict(allowed=True, limit_reached=False, secondary_window=None)
     rows = []
     for key, label, duration, left, seconds in [
@@ -36,7 +36,7 @@ def codex(plan="pro_lite", reset=3600, weekly=35, short=None):
 def google():
     return {"groups": [{"name": "Gemini Models", "buckets": [
         {"id": "gemini-weekly", "remaining_fraction": 0.35, "reset_time": stamp(4000).isoformat()},
-        {"id": "gemini-5h", "remaining_fraction": 0.2, "reset_time": stamp(8000).isoformat()}]}]}
+        {"id": "gemini-5h", "remaining_fraction": 0.21, "reset_time": stamp(8000).isoformat()}]}]}
 
 
 class QuotaTest(unittest.TestCase):
@@ -49,9 +49,21 @@ class QuotaTest(unittest.TestCase):
         for plan in ("pro", "pro_lite", "ProLite"):
             for seconds in (3000, 36000):
                 self.assertEqual(quota.codex(codex(plan, seconds), NOW), NOW + seconds)
-        for doc in (codex(reset=2999), codex(reset=36001), codex(weekly=34.9), codex(short=19.9)):
+        for doc in (codex(reset=2999), codex(reset=36001), codex(weekly=20), codex(weekly=19.9),
+                    codex(short=20), codex(short=19.9)):
             self.assertIsNone(quota.codex(doc, NOW))
-        self.assertEqual(quota.codex(codex("plus", short=20), NOW), NOW + 3600)
+        self.assertEqual(quota.codex(codex("plus", weekly=21, short=21), NOW), NOW + 3600)
+
+    def test_only_the_weekly_reset_opens_a_work_window(self):
+        self.assertIsNone(quota.codex(codex(reset=86400, short=100), NOW))
+        self.assertIsNone(quota.codex(codex(reset=604800, weekly=100), NOW))
+        self.assertEqual(quota.codex(codex(reset=36000, weekly=100), NOW), NOW + 36000)
+
+    def test_gemini_reserve_for_both_buckets(self):
+        for i in (0, 1):
+            doc = google()
+            doc["groups"][0]["buckets"][i]["remaining_fraction"] = 0.20
+            self.assertIsNone(quota.gemini(doc, NOW))
 
     @patch.object(quota, "read_codex")
     def test_invalid_snapshots(self, read):

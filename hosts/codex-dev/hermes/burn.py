@@ -10,6 +10,12 @@ import subprocess
 import sys
 import time
 
+import quota
+
+INTERVAL = 15 * 60
+# Even repeated manual triggers cannot start more jobs than fit in the window.
+MAX_STARTS = 1 + (quota.EARLIEST - quota.LATEST) // INTERVAL
+
 HEADROOM = Path("/run/hermes/headroom.json")
 STATE = Path("/opt/data/burn")
 ROUTES = ("codex", "gemini")
@@ -39,7 +45,11 @@ def usage(route):
                                 PYTHONPATH="/opt/hermes"), stdin=subprocess.DEVNULL,
                        capture_output=True, timeout=50, check=True)
     reset = int(p.stdout)
-    return reset if 3000 <= reset - time.time() <= 36000 else None
+    if reset == 0:  # Valid reading, currently outside the time or reserve limits.
+        return None
+    if not quota.LATEST <= reset - time.time() <= quota.EARLIEST:
+        raise ValueError("Invalid or expired reset")
+    return reset
 
 
 @dataclass(frozen=True, order=True)
@@ -62,12 +72,34 @@ class Grant:
             raise ValueError("Spare capacity changed")
 
     def complete(self, success):
-        # A failed, interrupted or unverified first attempt closes this reset.
+        # A valid reading below the reserve pauses work until a later fresh
+        # reading passes (e.g. after a five-hour reset). An unknown reading
+        # or interrupted job leaves the claim unverified, blocking this reset.
         try:
-            if usage(self.route) == self.reset and success and opted_in(self.route):
+            reset = usage(self.route)
+            if success and reset in (None, self.reset) and opted_in(self.route):
                 self.write("verified")
         except (OSError, ValueError, subprocess.SubprocessError):
             pass
+
+
+def next_grant(route, reset):
+    # Existing numbered claims and legacy capacity-report claims survive upgrades.
+    if (STATE / f"{route}-{reset}.claim").exists():
+        return None
+    for slot in range(1, MAX_STARTS + 1):
+        grant = Grant(reset, route, slot)
+        claim = grant.path("claim")
+        if claim.is_symlink():
+            return None
+        if not claim.exists():
+            return grant
+        verified = grant.path("verified")
+        if (not claim.is_file() or not verified.is_file() or verified.is_symlink()
+                or not verified.read_text().strip().isdigit()
+                or time.time() - claim.stat().st_mtime < INTERVAL):
+            return None
+    return None
 
 
 def available():
@@ -82,17 +114,8 @@ def available():
             if not opted_in(route):
                 continue
             reset = usage(route)
-            if not reset or (STATE / f"{route}-{reset}.claim").exists():
-                continue
-            first = Grant(reset, route, 1)
-            if not first.path("claim").exists():
-                grants.append(first)
-            elif (first.path("verified").is_file() and not first.path("verified").is_symlink()
-                  and first.path("verified").read_text().strip().isdigit() and
-                  time.time() - first.path("claim").stat().st_mtime >= 900):
-                second = Grant(reset, route, 2)
-                if not second.path("claim").exists():
-                    grants.append(second)
+            if reset and (grant := next_grant(route, reset)):
+                grants.append(grant)
         except (OSError, ValueError, subprocess.SubprocessError):
             continue
     return min(grants, default=None)
@@ -110,7 +133,6 @@ def lock():
 
 if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "--probe" and sys.argv[2] in ROUTES:
-        import quota
         try:
             print(quota.usage(sys.argv[2]) or 0)
         except ValueError:

@@ -100,9 +100,12 @@ class BurnTest(unittest.TestCase):
         self.assertEqual(options["stdin"], subprocess.DEVNULL)
         self.assertTrue(options["check"] and options["capture_output"])
         self.assertEqual(os.environ["HOME"], "/other")
-        for value in (0, -1, NOW + 2999, NOW + 36001):
+        self.probe.return_value.stdout = b"0"
+        self.assertIsNone(burn.usage("codex"))
+        for value in (-1, NOW + 2999, NOW + 36001):
             self.probe.return_value.stdout = str(value).encode()
-            self.assertIsNone(burn.usage("codex"))
+            with self.assertRaises(ValueError):
+                burn.usage("codex")
         for value in (NOW + 3000, NOW + 36000):
             self.probe.return_value.stdout = str(value).encode()
             self.assertEqual(burn.usage("codex"), value)
@@ -131,7 +134,7 @@ class BurnTest(unittest.TestCase):
         self.probe.return_value.stdout = str(RESET + 100).encode()
         self.assertEqual(burn.available(), burn.Grant(RESET + 100, "codex", 1))
 
-    def test_two_slots_require_postcheck_and_fifteen_minutes(self):
+    def test_all_starts_require_postcheck_and_fifteen_minutes(self):
         self.consent()
         self.assertEqual(burn.available(), FIRST)
         FIRST.write("claim")
@@ -151,8 +154,70 @@ class BurnTest(unittest.TestCase):
         second.write("claim")
         second.complete(True)
         self.assertIsNone(burn.available())
-        self.consent("gemini")
-        self.assertEqual(burn.available(), burn.Grant(RESET, "gemini", 1))
+        os.utime(second.path("claim"), (NOW - 900, NOW - 900))
+        self.assertEqual(burn.available(), burn.Grant(RESET, "codex", 3))
+
+    def test_full_window_and_next_week(self):
+        self.consent()
+        # Constant surplus can advance the whole queue. A new weekly period
+        # gets a fresh sequence even with last week's claims still on disk.
+        reset = NOW + 36000
+        self.probe.return_value.stdout = str(reset).encode()
+        for slot in range(1, 38):
+            now = NOW + (slot - 1) * 900
+            with patch.object(burn.time, "time", return_value=now):
+                os.utime(burn.HEADROOM, (now, now))
+                grant = burn.available()
+                self.assertEqual(grant, burn.Grant(reset, "codex", slot))
+                grant.recheck()
+                grant.write("claim")
+                os.utime(grant.path("claim"), (now, now))
+                grant.complete(True)
+                self.assertIsNone(burn.available())
+        self.assertIsNone(burn.next_grant("codex", reset))
+        next_week = NOW + 7 * 86400
+        self.probe.return_value.stdout = str(reset + 7 * 86400).encode()
+        with patch.object(burn.time, "time", return_value=next_week):
+            os.utime(burn.HEADROOM, (next_week, next_week))
+            self.assertEqual(burn.available(), burn.Grant(reset + 7 * 86400, "codex", 1))
+
+    def test_consume_until_weekly_reserve(self):
+        self.consent()
+        # A simulated ten-point cost per completed card should allow eight
+        # starts from a full weekly allowance. No more once we hit 20%.
+        left = 100
+        reset = NOW + 18000
+
+        def read_limits(*args, **kwargs):
+            epoch = burn.quota.gate([(burn.quota.WEEK, left, reset)], burn.time.time(), weekly_only=True)
+            return subprocess.CompletedProcess([], 0, stdout=str(epoch or 0).encode())
+
+        self.probe.side_effect = read_limits
+        for slot in range(1, 10):
+            now = NOW + (slot - 1) * 900
+            with patch.object(burn.time, "time", return_value=now):
+                os.utime(burn.HEADROOM, (now, now))
+                grant = burn.available()
+                if slot == 9:
+                    self.assertEqual(left, 20)
+                    self.assertIsNone(grant)
+                    break
+                self.assertEqual(grant.slot, slot)
+                grant.recheck()
+                grant.write("claim")
+                os.utime(grant.path("claim"), (now, now))
+                left -= 10
+                grant.complete(True)
+
+    def test_short_limit_recovers_only_after_fresh_eligible_read(self):
+        self.consent()
+        FIRST.write("claim")
+        os.utime(FIRST.path("claim"), (NOW - 900, NOW - 900))
+        self.probe.return_value.stdout = b"0"
+        FIRST.complete(True)
+        self.assertIsNone(burn.available())
+        self.probe.return_value.stdout = str(RESET).encode()
+        self.assertEqual(burn.available(), burn.Grant(RESET, "codex", 2))
 
     def test_require_complete_regular_verification(self):
         self.consent()
@@ -170,7 +235,7 @@ class BurnTest(unittest.TestCase):
         self.consent()
         FIRST.write("claim")
         os.utime(FIRST.path("claim"), (NOW - 1000, NOW - 1000))
-        for success, result in ((False, RESET), (True, None), (True, RESET + 1),
+        for success, result in ((False, RESET), (True, RESET + 1),
                                 (True, ValueError()), (True, OSError()),
                                 (True, subprocess.TimeoutExpired("probe", 50))):
             with self.subTest(success=success, result=result):

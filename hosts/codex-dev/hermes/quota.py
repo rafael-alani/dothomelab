@@ -11,6 +11,9 @@ import time
 BASE = "https://chatgpt.com/backend-api/codex"
 WEEK = 7 * 86400
 SESSION = 5 * 3600
+EARLIEST = 10 * 3600  # seconds remaining before the weekly reset
+LATEST = 50 * 60
+RESERVE_PERCENT = 20
 
 
 def require(condition):
@@ -38,9 +41,9 @@ def gate(windows, now, weekly_only=False):
         limits[duration] = (remaining, reset)
     require(set(limits) == {WEEK, SESSION} or (weekly_only and set(limits) == {WEEK}))
     left, reset = limits[WEEK]
-    if left < 35 or (SESSION in limits and limits[SESSION][0] < 20):
+    if left <= RESERVE_PERCENT or (SESSION in limits and limits[SESSION][0] <= RESERVE_PERCENT):
         return None
-    return int(reset) if 3000 <= reset - now <= 36000 else None
+    return int(reset) if LATEST <= reset - now <= EARLIEST else None
 
 
 def plan(value):

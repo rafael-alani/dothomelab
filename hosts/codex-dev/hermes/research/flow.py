@@ -150,6 +150,9 @@ class Cycle:
         if not self._current():
             raise ValueError("Research card or Goal changed during execution")
         self._post(answer, not partial)
+        # A sourced partial result parks this card for review. It is still
+        # a completed research check and need not halt the rest of the queue.
+        self.success = True
 
     def _post(self, answer, done):
         summary = f"{self.job['name']} · {self.task.id}\n{answer[:1000]}"
@@ -157,7 +160,6 @@ class Cycle:
             raise ValueError("Research card changed. Review the run manually.")
         self.finished = True
         direction.record(self.goal[0], ("Done" if done else "Needs review") + " · " + summary)
-        self.success = done
 
     def close(self):
         try:
