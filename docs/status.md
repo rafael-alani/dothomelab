@@ -1,7 +1,23 @@
 # Project status
 
+Deployed **2026-12-26**, [spare research](../hosts/codex-dev/hermes/README.md#spare-research).
+VM116 gateway `cc5185f` can keep taking Ready cards while the weekly and
+any reported five-hour balances each exceed 20%. The sampler remains on
+`8b4f085` and ingress on `0b7026a`. The two pinned Goals, seven Routines
+and nine Ready cards survived the restart. Authenticated chat listing,
+Kanban counts, socket and logout checks passed. The Codex reader validated
+a single weekly window. A direct pre-agent check returned a silent skip
+with zero claims outside the reset window. Disposable tests covered the
+next week, the full
+37-start window, stopping after eight simulated ten-point jobs and moving
+on after a sourced partial finding. Live spending near reset is unverified.
+The operator retains `8b4f085` as the gateway rollback release while the
+PVE sampler uses it. Follow the [retirement checks](../hosts/codex-dev/hermes/README.md#release-ownership)
+before removing older releases. Pulse still sees the VM without individual
+Hermes containers and lacks command support on Servarr and Staging.
+
 Verified **2026-12-26**, 17:33 Europe/Amsterdam, [Research controls](../USER_DOC.md#choose-the-next-question).
-The Hermes gateway and PVE sampler run `8b4f085`. Ingress still uses
+The Hermes gateway and PVE sampler ran `8b4f085`. Ingress used
 `0b7026a`. PVE writes fresh capacity samples only. Researcher kept all six
 scheduled routines and added **Spare research**. The authenticated Webapp
 showed two pinned Goal chats and the shared Research board. Nine open
