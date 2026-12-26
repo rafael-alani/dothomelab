@@ -53,6 +53,30 @@ Obtain accounts from the operator and keep credentials out of issue/task logs.
 | Fleet administration / observability | [Pulse](https://pulse.rafael.media), Portainer, [PVE](https://proxmox.rafael.media), [PBS](https://backup.rafael.media), [Prometheus](https://prometheus.rafael.media), [Loki](https://loki.rafael.media/ready) | [Administration](#administer-the-homelab) |
 | Test a development branch | [Film-introspect staging](https://film-introspect.staging.rafael.media), [Form & Field studio](https://ff.staging.rafael.media/create) | [Staging](#test-a-staging-branch) |
 | Review branches and run their previews | [Branchline](https://branchline.staging.rafael.media), SSH `codex-dev` | [Branch graph and previews](#preview-and-edit-a-branch-graph) |
+| Use the development assistant | [Hermes](https://hermes.rafael.media) | [Connect to Hermes](#connect-to-hermes) |
+
+## Connect to Hermes
+
+1. Join the home LAN or connect to Tailscale with homelab DNS and the LAN
+   route. Use **https://hermes.rafael.media**. The private Homarr Admin
+   board links to the same gateway.
+2. On the operator Mac, open [the password shortcut](clients/codex-dev/hermes-password.command).
+   It uses your existing SSH access and copies the password directly to the
+   clipboard. Sign in as `rafael`. Save the password securely and clear
+   the clipboard. Anyone with this login can use the container terminal.
+3. For first-time setup, open the [Webapp](https://hermes.rafael.media)
+   and run `hermes-connect` in **Terminal**, outside chat. Complete the
+   ChatGPT and Google prompts. Enable a provider's optional pre-reset
+   report only after confirming paid overages are off.
+4. In [Desktop](https://hermesagent.com/docs/user-guide/multi-connection-desktop)
+   use **Settings → Machines → Add machine → Remote machine → Sign in**.
+   In [Mobile](https://hermesagent.com/docs/user-guide/mobile) use
+   **Connect to a Self-Hosted Server → Direct**. Use the same HTTPS URL
+   and gateway account on both devices. Pair notifications in the phone's
+   settings if desired.
+5. Try `/model daily`, then send a message. Try `/gemini` followed by a
+   standalone task for Google. See the [provider and reset policy](hosts/codex-dev/hermes/README.md).
+   Your regular Codex workstation and its Branchline worker remain separate.
 
 ## Watch and request films or series
 

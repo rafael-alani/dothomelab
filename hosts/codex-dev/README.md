@@ -8,6 +8,10 @@ VM101 is untouched and remains outside this workflow. No Symphony service is nee
 Branchline and Docker previews run on [CT114](../staging/branchline/README.md);
 this VM edits source and sends Git bundles over authenticated HTTPS.
 
+[Hermes](hermes/README.md) runs in its own Compose project on VM116.
+Its private HTTPS sign-in is independent of the SSH desktop and the
+Branchline worker. The desktop-only access rules below still apply.
+
 ## Provision and verify
 
 On PVE, inspect available storage/RAM and confirm that guest ID 116 and `.116`

@@ -16,10 +16,10 @@ resources, and [status](status.md) records running state and drift.
 | CT114 Staging — `.114` | Isolated Git-branch builds and application data generations |
 | CT115 Production — `.115` | Manual `origin/main` releases; SSD appdata; dormant until explicit activation |
 | VM104 HAOS — `.125` | Home Assistant with Supervisor, native backups, and VMA recovery |
-| VM116 Codex dev — `.116` | Independent Codex backend and persistent browser desktop over SSH; explicit provisioner, no preview Docker access |
+| VM116 Codex dev — `.116` | Codex desktop over SSH, Branchline worker and [private Hermes gateway](../hosts/codex-dev/hermes/README.md) behind CT110 |
 | VM101 | Unmanaged by this repository |
 
-LXCs are unprivileged. Docker runs in CT102/110/112/114/115; PBS and the listed Infra
+LXCs are unprivileged. Docker runs in CT102/110/112/114/115 and VM116; PBS and the listed Infra
 native services run outside Docker. Service definitions live under `hosts/`;
 [the manual](../USER_DOC.md#capability-index) maps applications to user goals.
 

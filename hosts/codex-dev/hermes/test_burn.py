@@ -81,6 +81,20 @@ class BurnTest(unittest.TestCase):
         with patch.object(burn.time, "time", return_value=NOW + 301), self.assertRaises(ValueError):
             burn.capacity()
 
+    @patch.object(burn, "report", return_value="Capacity review")
+    @patch.object(burn, "usage", return_value=NOW + 7200)
+    def test_terminal_consent_is_per_provider(self, usage, report):
+        os.environ.clear()
+        (burn.STATE / "codex.included").write_text("off\n")
+        (burn.STATE / "gemini.included").write_text("included-only\n")
+        self.assertIn("codex:observe-only gemini:eligible", burn.check(False))
+        report.assert_not_called()
+        self.assertIn("report:gemini", burn.check(True))
+        self.assertEqual(report.call_args.args[:2], ("gemini", "gemini-4-hydrogen-medium"))
+        (burn.STATE / "gemini.included").write_text("off\n")
+        self.assertEqual(burn.check(True), "codex:observe-only gemini:observe-only")
+        self.assertEqual(report.call_count, 1)
+
     @patch.object(burn, "report", return_value="Safe answer")
     @patch.object(burn, "usage", side_effect=lambda route: NOW + (9000 if route == "codex" else 3700))
     def test_dry_run_and_claims(self, usage, report):

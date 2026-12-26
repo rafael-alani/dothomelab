@@ -1,5 +1,18 @@
 # Project status
 
+Deployed **2026-12-26** [Hermes on VM116](../hosts/codex-dev/hermes/README.md).
+VM runtime and PVE quota timer use `0b7026a`. The CT110 route and tile
+helper used `f59c63d`. From the Mac, a native authorization code exchange,
+mobile login header, authenticated session list and WebSocket application
+message passed. Guests and revoked sessions received 401. Direct VM ingress
+without a client certificate was rejected. The private Admin tile and mobile
+connector were present. The first quota check reported no provider logins.
+Account consent, live model calls, the physical phone and push delivery,
+offsite VPN access and restore are still unverified. Pulse reported VM116
+online, with no Docker agent inside that VM. The fleet check also lacked
+command capability on Servarr and Staging. Both previous Skill Circuits
+containers, the implementation worker and two staging previews remained up.
+
 Verified **2026-12-08**: [Branchline development curriculum](evidence/2026-12-08-branchline-development-data.md)
 replaces the default preview E2E dataset with the real development loaders.
 Teacher OOP, AD and previous-year R&L access, populated circuits, admin/student
