@@ -1,5 +1,19 @@
 # Project status
 
+Verified **2026-12-26**, [manual Codex research](../USER_DOC.md#start-a-limited-codex-research-session).
+VM116 gateway `73ee8b4` registered the Researcher owner command. The
+installed command dispatcher and `hermes-research status` returned the
+same weekly balance and reset time. Both reported idle, with zero quota
+claims and no manual authorization. Live start and reset redemption were
+not exercised. Disposable profiles tested the start, stop, duplicate
+request, quota reserve, reset change and weekly balance increase paths.
+The Webapp sign-in, pinned chats, board, socket and logout checks passed.
+The gateway and ingress were the only project containers. The PVE sampler
+and ingress remain on `8b4f085` and `0b7026a`. The operator retains
+`cc5185f` for [gateway and plugin rollback](../hosts/codex-dev/hermes/README.md#manual-codex-research)
+until replacement recovery is verified and release retirement approved.
+The existing Pulse coverage gaps below were unchanged.
+
 Deployed **2026-12-26**, [spare research](../hosts/codex-dev/hermes/README.md#spare-research).
 VM116 gateway `cc5185f` can keep taking Ready cards while the weekly and
 any reported five-hour balances each exceed 20%. The sampler remains on
