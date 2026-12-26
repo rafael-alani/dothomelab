@@ -33,7 +33,7 @@ def number(value, maximum):
     return value
 
 
-def gate(windows, now, weekly_only=False):
+def _readings(windows, now, weekly_only=False):
     limits = {}
     for duration, remaining, reset in windows:
         require(duration in (WEEK, SESSION) and duration not in limits)
@@ -41,9 +41,20 @@ def gate(windows, now, weekly_only=False):
         limits[duration] = (remaining, reset)
     require(set(limits) == {WEEK, SESSION} or (weekly_only and set(limits) == {WEEK}))
     left, reset = limits[WEEK]
-    if left <= RESERVE_PERCENT or (SESSION in limits and limits[SESSION][0] <= RESERVE_PERCENT):
+    session_left, session_reset = limits.get(SESSION, (None, None))
+    return dict(reset=reset, left=left, session_reset=session_reset, session_left=session_left)
+
+
+def _eligible(readings, now):
+    short = readings["session_left"]
+    if readings["left"] <= RESERVE_PERCENT or (short is not None and short <= RESERVE_PERCENT):
         return None
+    reset = readings["reset"]
     return int(reset) if LATEST <= reset - now <= EARLIEST else None
+
+
+def gate(windows, now, weekly_only=False):
+    return _eligible(_readings(windows, now, weekly_only), now)
 
 
 def plan(value):
@@ -51,7 +62,8 @@ def plan(value):
     return re.sub(r"[ _-]", "", value.lower())
 
 
-def codex(snapshot, now):
+def codex_status(snapshot, now):
+    """Validated weekly and optional session readings, independent of work eligibility."""
     require(snapshot.provider == "openai-codex" and snapshot.source == "usage_api"
             and not snapshot.unavailable_reason and 0 <= now - seconds(snapshot.fetched_at) <= 300)
     raw = snapshot.raw
@@ -85,7 +97,11 @@ def codex(snapshot, now):
         require(normalized.label == ("Weekly" if duration == WEEK else "Session")
                 and normalized.scope == "account" and seconds(normalized.reset_at) == reset
                 and 100 - number(normalized.used_percent, 100) == left)
-    return gate(windows, now, name in {"prolite", "pro"})
+    return _readings(windows, now, name in {"prolite", "pro"})
+
+
+def codex(snapshot, now):
+    return _eligible(codex_status(snapshot, now), now)
 
 
 def gemini(doc, now):
@@ -129,17 +145,28 @@ def read_gemini():
     return json.loads(result.stdout)
 
 
-def usage(route):
-    """Eligible weekly reset epoch, None for valid but ineligible, ValueError otherwise."""
+def _probe(read, evaluate, max_age):
     try:
-        read, evaluate = {"codex": (read_codex, codex), "gemini": (read_gemini, gemini)}[route]
         start = time.time()
         with open(os.devnull, "w") as sink:
             with contextlib.redirect_stdout(sink), contextlib.redirect_stderr(sink):
                 snapshot = read()
         now = time.time()
-        require(0 <= now - start <= 300)
+        require(0 <= now - start <= max_age)
         return evaluate(snapshot, now)
     except Exception:
         # Never pass provider diagnostics, response bodies or authentication errors upstream.
         raise ValueError("unavailable quota") from None
+
+
+def status():
+    """Only for the isolated CLI probe. Its caller also bounds the subprocess lifetime."""
+    return _probe(read_codex, codex_status, 45)
+
+
+def usage(route):
+    """Eligible weekly reset epoch, None for valid but ineligible, ValueError otherwise."""
+    require(route in ("codex", "gemini"))
+    if route == "codex":
+        return _probe(read_codex, codex, 300)
+    return _probe(read_gemini, gemini, 300)

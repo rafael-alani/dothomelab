@@ -5,6 +5,7 @@ import json
 import os
 import re
 import stat
+import subprocess
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -96,9 +97,42 @@ def research_library(args, **kwargs):
         return json.dumps({"error": exc.strerror})
 
 
+def _owner_chat(platform, source):
+    if source is None:  # Standalone CLI and TUI dispatch without a gateway source.
+        return platform in ("cli", "tui", "desktop", "gui", "webapp")
+    if (platform != "local" or getattr(source, "profile", None) != "researcher"
+            or getattr(source, "chat_type", None) != "dm"):
+        return False
+    from gateway.owner_identity import host_owner_subject, same_owner
+    return same_owner(source.user_id, host_owner_subject())
+
+
+def research_burn(raw_args, *, platform=None, source=None):
+    if not _owner_chat(platform, source):
+        return "Use this command in your local Researcher chat."
+    args = raw_args.split()
+    if not re.fullmatch(r"start(?: (?:[1-9]|1[0-9]|2[0-4]))?|status|stop", " ".join(args)):
+        return "Use /research-burn start [1-24], /research-burn status or /research-burn stop."
+    try:
+        result = subprocess.run(
+            ["/opt/hermes/.venv/bin/python", "-B", "-m", "research.demand", *args],
+            cwd="/opt/hermes", timeout=65, text=True, stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            env={"HOME": "/opt/data", "HERMES_HOME": "/opt/data/profiles/researcher",
+                 "PYTHONPATH": "/opt/hermes:/opt/homelab", "TZ": "Europe/Amsterdam",
+                 "PATH": "/opt/hermes/.venv/bin:/usr/local/bin:/usr/bin:/bin"})
+        if result.returncode == 0:
+            return result.stdout.strip()
+    except (OSError, subprocess.TimeoutExpired, UnicodeError):
+        pass
+    return "Could not confirm the command. Check /research-burn status."
+
+
 def register(ctx):
     from .arxiv import register_paper_reader
 
+    ctx.register_command("research-burn", research_burn, description="Control spare research",
+                         args_hint="start [1-24] | status | stop", busy_policy="dispatch")
     ctx.register_tool(name="research_library", toolset="research_library", handler=research_library,
                       schema={
         "name": "research_library",

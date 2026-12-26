@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 
 import burn
 import quota
-from . import board, direction, enroll, plugin
+from . import board, demand, direction, enroll, plugin
 
 
 class Cycle:
@@ -27,14 +27,15 @@ class Cycle:
                 raise ValueError("Unbound spare Routine")
             return True  # Leave unrelated Researcher jobs alone.
         main = direction.read()
-        if not main:
-            return False
-        self.goal = direction.read(True) if self.spare else main
+        self.goal = direction.read(True) if self.spare and main else main
         if not self.goal:
+            if self.spare:
+                demand.stop("A Researcher Goal is paused or complete.")
             return False
         self.candidate = board.peek()
         if self.spare:
             if not self.candidate:
+                demand.stop("No eligible Ready cards remain.")
                 return False
             self._pin(setup, config)
             try:
@@ -155,7 +156,8 @@ class Cycle:
         self.success = True
 
     def _post(self, answer, done):
-        summary = f"{self.job['name']} · {self.task.id}\n{answer[:1000]}"
+        name = "On-demand research" if isinstance(self.grant, demand.ManualGrant) else self.job["name"]
+        summary = f"{name} · {self.task.id}\n{answer[:1000]}"
         if not board.finish(self.task, summary, success=done):
             raise ValueError("Research card changed. Review the run manually.")
         self.finished = True

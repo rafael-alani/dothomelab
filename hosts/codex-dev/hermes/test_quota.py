@@ -1,4 +1,5 @@
 import datetime as dt
+import io
 import json
 import os
 import subprocess
@@ -45,6 +46,50 @@ class QuotaTest(unittest.TestCase):
             ctx.start()
             self.addCleanup(ctx.stop)
 
+    def test_status_outside_work_window_and_at_reserve(self):
+        for reset, weekly in ((86400, 80), (2999, 55), (3600, 20), (3600, 3.25), (3600, 0)):
+            snapshot = codex(reset=reset, weekly=weekly)
+            snapshot.raw.update(email="private", account_id="hidden")
+            self.assertEqual(quota.codex_status(snapshot, NOW), {
+                "reset": NOW + reset, "left": weekly, "session_reset": None, "session_left": None})
+            self.assertIsNone(quota.codex(snapshot, NOW))
+
+    def test_status_maps_by_duration_with_session_at_reserve(self):
+        snapshot = codex("plus", reset=7200, weekly=52.5, short=20)
+        raw = snapshot.raw["rate_limit"]
+        raw["primary_window"], raw["secondary_window"] = raw["secondary_window"], raw["primary_window"]
+        snapshot.windows.reverse()
+        self.assertEqual(quota.codex_status(snapshot, NOW), {
+            "reset": NOW + 7200, "left": 52.5, "session_reset": NOW + 3600, "session_left": 20})
+        self.assertIsNone(quota.codex(snapshot, NOW))
+
+    @patch.object(quota, "read_codex")
+    def test_status_is_codex_only_and_silent(self, read):
+        def diagnostic():
+            print("private diagnostics", file=sys.stderr)
+            print("private response")
+            return codex(weekly=10, short=5)
+
+        read.side_effect = diagnostic
+        with patch("sys.stdout", new_callable=io.StringIO) as out, \
+                patch("sys.stderr", new_callable=io.StringIO) as err, \
+                patch.object(quota, "read_gemini") as gemini:
+            self.assertEqual(quota.status(), dict(reset=NOW + 3600, left=10,
+                                                   session_reset=NOW + 3600, session_left=5))
+            read.side_effect = RuntimeError("private failure")
+            with self.assertRaisesRegex(ValueError, "^unavailable quota$"):
+                quota.status()
+            gemini.assert_not_called()
+            self.assertEqual(out.getvalue() + err.getvalue(), "")
+
+    @patch.object(quota, "read_codex")
+    def test_status_rejects_long_or_backwards_probe(self, read):
+        read.return_value = codex()
+        for elapsed in (-1, 46):
+            with patch.object(quota.time, "time", side_effect=[NOW, NOW + elapsed]):
+                with self.assertRaises(ValueError):
+                    quota.status()
+
     def test_explicit_weekly(self):
         for plan in ("pro", "pro_lite", "ProLite"):
             for seconds in (3000, 36000):
@@ -72,6 +117,8 @@ class QuotaTest(unittest.TestCase):
             read.return_value = doc
             with self.assertRaises(ValueError):
                 quota.usage("codex")
+            with self.assertRaises(ValueError):
+                quota.status()
         for field, value in (("source", "cache"), ("provider", "other"), ("fetched_at", stamp(-301)),
                              ("fetched_at", stamp(1)), ("unavailable_reason", "offline"), ("windows", [])):
             doc = codex()
@@ -79,6 +126,8 @@ class QuotaTest(unittest.TestCase):
             read.return_value = doc
             with self.assertRaises(ValueError):
                 quota.usage("codex")
+            with self.assertRaises(ValueError):
+                quota.status()
 
     @patch.object(quota, "read_codex")
     def test_refuse_ambiguous_raw(self, read):
@@ -95,6 +144,8 @@ class QuotaTest(unittest.TestCase):
             edit(read.return_value.raw)
             with self.assertRaises(ValueError):
                 quota.usage("codex")
+            with self.assertRaises(ValueError):
+                quota.status()
 
     def test_no_refresh_or_endpoint_fallback(self):
         helper = Mock()

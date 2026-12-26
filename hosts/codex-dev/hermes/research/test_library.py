@@ -1,11 +1,69 @@
 import json
 import os
+import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
 import plugin
+
+
+class BurnCommandTest(unittest.TestCase):
+    def setUp(self):
+        ctx = Mock()
+        plugin.register(ctx)
+        ctx.register_command.assert_called_once()
+        name, self.command = ctx.register_command.call_args.args
+        self.assertEqual(name, "research-burn")
+        self.assertEqual([call.kwargs["name"] for call in ctx.register_tool.call_args_list],
+                         ["research_library", "read_arxiv"])
+        runner = patch("plugin.subprocess.run", return_value=Mock(returncode=0, stdout="OK\n"))
+        self.run_command = runner.start()
+        self.addCleanup(runner.stop)
+
+    def test_owner_webapp_and_local_terminal(self):
+        identity = SimpleNamespace(host_owner_subject=lambda: "owner", same_owner=lambda a, b: a == b)
+        source = SimpleNamespace(profile="researcher", user_id="owner", chat_type="dm")
+        with patch.dict("sys.modules", {"gateway.owner_identity": identity}):
+            self.assertEqual(self.command("start 24", platform="local", source=source), "OK")
+            source.user_id = "other"
+            self.assertIn("local Researcher", self.command("stop", platform="local", source=source))
+        self.run_command.assert_called_once()
+        call = self.run_command.call_args
+        self.assertEqual(call.args[0], ["/opt/hermes/.venv/bin/python", "-B", "-m",
+                                        "research.demand", "start", "24"])
+        self.assertEqual(call.kwargs["env"], {
+            "HOME": "/opt/data", "HERMES_HOME": "/opt/data/profiles/researcher",
+            "PYTHONPATH": "/opt/hermes:/opt/homelab", "TZ": "Europe/Amsterdam",
+            "PATH": "/opt/hermes/.venv/bin:/usr/local/bin:/usr/bin:/bin"})
+        self.assertEqual(call.kwargs["cwd"], "/opt/hermes")
+        self.assertEqual(call.kwargs["timeout"], 65)
+        self.assertEqual(call.kwargs["stderr"], subprocess.DEVNULL)
+        for platform, args in (("tui", "start"), ("desktop", "start 1"), ("cli", "status"), ("cli", "stop")):
+            self.assertEqual(self.command(args, platform=platform), "OK")
+            self.assertEqual(self.run_command.call_args.args[0][4:], args.split())
+
+    def test_rejects_non_owner_and_extra_arguments(self):
+        for platform in (None, "telegram", "discord", "api_server", "cron", "local", "webhook"):
+            self.assertIn("local Researcher", self.command("start", platform=platform))
+        for platform, profile, kind in (("telegram", "researcher", "dm"), ("local", "other", "dm"),
+                                        ("local", "researcher", "group"), ("cli", "researcher", "dm")):
+            source = SimpleNamespace(profile=profile, chat_type=kind)
+            self.assertIn("local Researcher", self.command("start", platform=platform, source=source))
+        for args in ("", "start 0", "start 25", "start -1", "start ９", "start 24 x",
+                     "start 1; touch x", "stop 2", "status -v", "resume", "start --help"):
+            self.assertIn("Use /research-burn", self.command(args, platform="cli"))
+        self.run_command.assert_not_called()
+
+    def test_never_echoes_failed_output(self):
+        self.run_command.side_effect = [Mock(returncode=1, stdout="private"),
+                                        subprocess.TimeoutExpired("private", 65), OSError("private")]
+        for _ in range(3):
+            output = self.command("status", platform="cli")
+            self.assertIn("Could not confirm", output)
+            self.assertNotIn("private", output)
 
 
 class LibraryTest(unittest.TestCase):

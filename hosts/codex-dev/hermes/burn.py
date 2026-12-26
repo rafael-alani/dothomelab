@@ -37,14 +37,21 @@ def opted_in(route):
     return flag.is_file() and not flag.is_symlink() and flag.read_text().strip() == "included-only"
 
 
-def usage(route):
+def _probe(*args):
     # Isolate the root subscription store, CLI diagnostics and output redirections
     # from the gateway's concurrent named-profile threads.
-    p = subprocess.run([sys.executable, "-B", __file__, "--probe", route],
+    return subprocess.run([sys.executable, "-B", __file__, *args],
                        env=dict(os.environ, HOME="/opt/data", HERMES_HOME="/opt/data",
                                 PYTHONPATH="/opt/hermes"), stdin=subprocess.DEVNULL,
                        capture_output=True, timeout=50, check=True)
-    reset = int(p.stdout)
+
+
+def balance():
+    return json.loads(_probe("--balance").stdout)
+
+
+def usage(route):
+    reset = int(_probe("--probe", route).stdout)
     if reset == 0:  # Valid reading, currently outside the time or reserve limits.
         return None
     if not quota.LATEST <= reset - time.time() <= quota.EARLIEST:
@@ -108,6 +115,9 @@ def available():
             return None
     except (OSError, KeyError, TypeError, ValueError, OverflowError):
         return None
+    from research import demand
+    if request := demand.active():
+        return demand.available(request)  # Explicit requests never route to Gemini.
     grants = []
     for route in ROUTES:
         try:
@@ -135,6 +145,11 @@ if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "--probe" and sys.argv[2] in ROUTES:
         try:
             print(quota.usage(sys.argv[2]) or 0)
+        except ValueError:
+            sys.exit(1)
+    elif sys.argv[1:] == ["--balance"]:
+        try:
+            print(json.dumps(quota.status(), allow_nan=False))
         except ValueError:
             sys.exit(1)
     elif len(sys.argv) == 1:

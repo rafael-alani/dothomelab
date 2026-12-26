@@ -68,7 +68,7 @@ Obtain accounts from the operator and keep credentials out of issue/task logs.
 3. For first-time setup, open the [Webapp](https://hermes.rafael.media)
    and run `hermes-connect` in **Terminal**, outside chat. Complete the
    ChatGPT and Google prompts for the subscriptions you want to use.
-   Allow optional pre-reset research only for an account with paid overages
+   Allow optional research only for an account with paid overages
    off. Run `hermes-connect` again to change each provider's permission.
 4. In [Desktop](https://hermesagent.com/docs/user-guide/multi-connection-desktop)
    use **Settings → Machines → Add machine → Remote machine → Sign in**.
@@ -99,7 +99,7 @@ the experiment?”
    pinned **Research direction** goal with **Edit** or `/goal add` and add
    the next questions to the board. Pausing this goal stops future work
    across all seven routines. The pinned **Spare research** goal controls
-   only optional work near quota reset. Each goal has a one-turn cap.
+   both automatic and manually requested spare work. Each goal has a one-turn cap.
    **Resume** starts a turn immediately, which may finish or pause the goal.
    Pinning keeps a chat visible and prevents auto-archiving. Unpinning it
    leaves the routine bindings intact. For a separate, finite task, use
@@ -134,7 +134,7 @@ These are the initial times in Europe/Amsterdam, including daylight saving.
 | Research critic | Sunday at 19:00 |
 | Spare research | Check at minutes 02, 17, 32 and 47 each hour |
 
-Spare research can start one **Ready** card per check from 10 hours to 50
+Automatic spare research can start one **Ready** card per check from 10 hours to 50
 minutes before the provider's weekly reset. Starts are at least 15 minutes
 apart, so at most 37 fit in that window. Both weekly quota and any reported
 five-hour quota must have **more than 20% left**. A run can cross that
@@ -148,6 +148,34 @@ Failed or interrupted runs and missing quota confirmation stop spare work
 for that provider until a new weekly window. Pause the spare goal or routine
 to stop future attempts. The six regular routines can still consume quota
 for research, automatic reviews and chat delivery.
+
+### Start a limited Codex research session
+
+As the owner, open a normal **Researcher** chat in the Webapp. Keep both
+standing goals active and the **Spare research** routine enabled.
+
+| Action | Chat | Webapp terminal |
+|---|---|---|
+| Check progress or confirm idle | `/research-burn status` | `hermes-research status` |
+| Start with the default limit | `/research-burn start` | `hermes-research start` |
+| Limit the session to three starts | `/research-burn start 3` | `hermes-research start 3` |
+| Stop new manual starts | `/research-burn stop` | `hermes-research stop` |
+
+Choose any whole number from 1 to 24. The default is 24 starts. You can
+start earlier than the automatic ten-hour window. The session ends at the
+start limit, after six hours or 50 minutes before the weekly reset, whichever
+comes first. The existing routine checks every 15 minutes. Its first start
+may wait for a fresh capacity reading. Each start uses Codex for the
+highest-priority eligible **Ready** question, with the same quota reserve
+and machine limits as automatic research. An empty queue, a failed check,
+a changed reset time or an increase in weekly allowance ends the session.
+
+**Before using a saved reset**, stop the manual session and wait until
+`/research-burn status` shows it is idle. A card already running can finish.
+Apply the reset yourself under **Settings → Usage** for your Codex account.
+Hermes cannot see your saved reset count. Automatic research remains
+independent. Pause **Spare research** too if you want to prevent automatic
+spare work.
 
 ### Find a shortlisted paper
 

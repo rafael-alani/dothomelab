@@ -54,6 +54,110 @@ class CycleTests(unittest.TestCase):
         self.assertTrue(cycle.begin(self.runtime, {}))
         return cycle
 
+    def manual(self, args):
+        self.job.update(enabled=True, state="scheduled", next_run_at="2027-01-01T04:02:00+01:00")
+        self.install(patch("cron.jobs.get_job", return_value=self.job))
+        self.info = dict(reset=int(time.time()) + 6 * 86400, left=80, session_left=None, session_reset=None)
+        self.balance = self.install(patch.object(self.f.burn, "balance", return_value=self.info))
+        self.command = self.f.demand.command
+        return self.command(args)
+
+    def test_manual_no_spend_status_start_and_bounded_run(self):
+        self.assertIn("80%", self.manual(["status"]))
+        self.assertFalse(self.f.demand.path().exists())
+        self.assertIn("0/2", self.command(["start", "2"]))
+        self.assertIn("0/2", self.command(["start", "24"]))
+        for index in (1, 2):
+            c = self.begin()
+            self.assertIsInstance(c.grant, self.f.demand.ManualGrant)
+            self.assertEqual(c.grant.slot, index)
+            self.assertFalse(self.f.demand.read()["running"])
+            c.before_model(self.agent)
+            self.assertTrue(self.f.demand.read()["running"])
+            self.info["left"] -= 10
+            c.finish("Primary evidence https://arxiv.org/abs/2501.09747")
+            c.close()
+            self.assertFalse(self.f.demand.read()["running"])
+            if index == 1:
+                self.assertIsNone(self.f.burn.available())
+                with self.f.demand.update() as state:
+                    state["last"] -= 901
+        self.assertIn("limit reached", self.command(["status"]))
+        self.assertIn("On-demand research", self.db.messages.read_transcript(c.goal[0])[-1].content)
+        self.usage.assert_not_called()
+        self.assertFalse(list(self.root.glob("*.claim")))
+
+    def test_manual_reset_change_or_replenishment(self):
+        self.manual(["start"])
+        self.info["left"] = 48
+        self.assertIn("48%", self.command(["status"]))
+        self.info["left"] = 75  # replenished, even though still below the initial 80%
+        self.assertIsNone(self.f.burn.available())
+        self.assertIn("refreshed", self.command(["status"]))
+        self.command(["start"])
+        self.info["reset"] += 500
+        self.assertIsNone(self.f.burn.available())
+        self.assertIsNone(self.f.demand.active())
+        self.usage.assert_not_called()
+
+    def test_manual_stop_during_work(self):
+        self.manual(["start"])
+        c = self.begin()
+        c.before_model(self.agent)
+        self.assertIn("in flight", self.command(["stop"]))
+        c.finish("Primary evidence https://arxiv.org/abs/2501.09747")
+        c.close()
+        self.assertIsNone(self.f.demand.active())
+        self.assertNotIn("in flight", self.command(["status"]))
+        self.assertEqual(self.f.board.peek().title, "Question B")
+        self.usage.assert_not_called()
+
+    def test_manual_stops_if_reserve_or_probe_failure(self):
+        self.manual(["start"])
+        self.info["session_reset"] = int(time.time()) + 3600
+        self.info["session_left"] = 20
+        self.assertIsNone(self.f.burn.available())
+        self.assertIn("20% reserve", self.command(["status"]))
+        self.assertIn("Cannot start", self.command(["start"]))
+        self.info["session_left"] = 50
+        self.info["left"] = 20
+        self.assertIn("Cannot start", self.command(["start"]))
+        self.info["left"] = 70
+        self.command(["start"])
+        self.balance.side_effect = ValueError()
+        self.assertIsNone(self.f.burn.available())
+        self.assertIsNone(self.f.demand.active())
+        self.usage.assert_not_called()
+
+    def test_manual_no_implicit_renewal_or_unpause(self):
+        self.manual(["status"])
+        for value in ("0", "999", "-1", "abc"):
+            self.assertEqual(self.command(["start", value]), self.f.demand.HELP)
+        self.job["state"] = "paused"
+        self.assertIn("Enable", self.command(["start"]))
+        self.job["state"] = "scheduled"
+        self.assertIn("0/24", self.command(["start"]))
+        with self.f.demand.update() as state:
+            state["expires"] = time.time() - 1
+        self.assertIsNone(self.f.demand.active())
+        self.assertIn("expired", self.command(["status"]))
+        self.info["reset"] = int(time.time()) + 1200
+        self.assertIn("too close", self.command(["start"]))
+
+    def test_manual_stop_before_claim_and_crash(self):
+        self.manual(["start"])
+        grant = self.f.burn.available()
+        self.command(["stop"])
+        with self.assertRaises(ValueError):
+            grant.write("claim")
+        self.command(["start"])
+        grant = self.f.burn.available()
+        grant.write("claim")
+        with self.f.demand.update() as state:
+            state["last"] -= 1200
+        self.assertIsNone(self.f.burn.available())
+        self.usage.assert_not_called()
+
     def test_spare(self):
         f = self.f
         c = self.begin()

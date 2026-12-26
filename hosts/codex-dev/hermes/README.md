@@ -59,7 +59,7 @@ permission for one provider.
   Keep at least 16 GiB available host RAM, 2 GiB available VM RAM and 90 GiB
   free SSD. The activity check skips high load, common builds, tests and
   Codex work. It can miss interactive use.
-- [Quota checks](quota.py) allow starts from 10 hours to 50 minutes before
+- [Quota checks](quota.py) allow automatic starts from 10 hours to 50 minutes before
   the provider's weekly reset. Weekly quota and any reported five-hour
   quota must each have **more than 20% remaining**. A single run can cross
   the threshold. A five-hour reset alone never triggers spending.
@@ -79,6 +79,40 @@ permission for one provider.
   question, objective and up to two matching arXiv abstracts. The review
   must cite a supplied source and quote a matching passage. This establishes
   abstract-level evidence only. Neither path uses a fallback model.
+
+### Manual Codex research
+
+The owner can use `/research-burn status`, `/research-burn start [N]` and
+`/research-burn stop` in a normal Researcher Webapp chat. The terminal
+equivalents are `hermes-research status`, `hermes-research start [N]` and
+`hermes-research stop`. See the [command examples](../../../USER_DOC.md#start-a-limited-codex-research-session).
+
+- A manual session can start before the automatic ten-hour window. It uses
+  Codex only, with the same opt-in, capacity, no-fallback and quota checks.
+  Weekly quota and any reported five-hour quota must each exceed 20%.
+  The existing **Spare research** routine checks every 15 minutes. The
+  first request may wait for a fresh capacity sample. No new job is created.
+- Both standing goals apply. Take one highest-priority eligible **Ready**
+  card per check. The session ends at the earliest of six hours, the start
+  limit (1–24, default 24) or 50 minutes before the weekly reset. Count
+  claimed starts even if the run fails. An empty queue, failed check or
+  unverified claim ends the session.
+- A changed weekly reset time ends the session. An observed increase in
+  remaining weekly allowance also ends it, even with the same reset time.
+  Stopping blocks new manual starts. A running card may finish. Wait for
+  idle status before applying a [saved reset](https://help.openai.com/en/articles/20001516-managing-usage-with-gpt-6-astra-in-chatgpt-and-codex)
+  under **Settings → Usage** for Codex. Hermes cannot count or redeem saved
+  resets. Automatic research keeps its own schedule and controls.
+
+[Command handler](research/plugin/__init__.py) runs the [controller](research/demand.py)
+in a subprocess under the Researcher profile. Preserve `burn/on-demand.json`
+if present. An interrupted claim blocks more manual work. Stop a stale
+request after checking the running card and reviewing the last report.
+On upgrade, compare the installed Researcher plugin with the previous
+release. Replace only the matching managed `plugins/research-library/__init__.py`
+as the Hermes user, retaining the old release for rollback. Restart the
+gateway and verify the owner command and terminal status. Never use a
+live start to smoke-test a deployment.
 
 ## Provision or recover
 

@@ -20,7 +20,7 @@ echo 'Leave off if your plan can charge for overages, uses more than one login o
 mkdir -p /opt/data/burn
 for provider in codex gemini; do
     file="/opt/data/burn/$provider.included"
-    read -rp "Allow recurring $provider research until 20% remaining or the pre-reset window ends, confirming one login and paid overages off? [y/N] " choice
+    read -rp "Allow $provider research (pre-reset, plus owner-requested sessions for Codex) with a 20% reserve, confirming one login and paid overages off? [y/N] " choice
     if [[ "$choice" =~ ^[Yy]$ ]]; then
         printf 'included-only\n' >"$file"
     else
