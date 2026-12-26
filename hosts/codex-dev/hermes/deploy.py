@@ -75,14 +75,27 @@ def setup(prepare):
         guest(f"ln -sfn {release} {VM}/current")
 
 
+def proxy_file(dest, data):
+    # Read the inherited descriptor directly. An unprivileged LXC cannot
+    # reopen a pipe owned by the host through /dev/stdin.
+    program = """import os, sys
+os.umask(0o077)
+with open(sys.argv[1], 'xb') as f:
+    f.write(sys.stdin.buffer.read())
+"""
+    sp.run(PCT + ["python3", "-c", program, str(dest)], input=data, check=True)
+    if dest.read_bytes() != data:
+        sys.exit("Proxy file verification failed")
+
+
 def route():
     verify_infra()
     conf = NPM / "http.conf"
     include = b"include /data/nginx/custom/hermes116/route.conf;\n"
     if conf.exists() and conf.read_bytes() != include:
         sys.exit("Foreign NPM custom HTTP include. Refusing to replace it.")
-    if not conf.exists() and CLIENT.exists():
-        sys.exit("Existing proxy material needs review.")
+    if CLIENT.is_symlink() or NPM.is_symlink() or conf.is_symlink():
+        sys.exit("Unexpected proxy path.")
     sp.run(NGINX + ["-t"], check=True)
     home = "/srv/appdata/docker/infra-nginx-proxy-manager/data/nginx/custom"
     sp.run(PCT + ["install", "-d", "-m", "700", home, home + "/hermes116"], check=True)
@@ -97,10 +110,10 @@ def route():
             sys.exit("Existing proxy material differs, review before changing " + name)
     for name, value in values.items():
         if not (CLIENT / name).exists():
-            sp.run(PCT + ["install", "-m600", "/dev/stdin", str(CLIENT / name)], input=value, check=True)
+            proxy_file(CLIENT / name, value)
     created = not conf.exists()
     if created:
-        sp.run(PCT + ["install", "-m600", "/dev/stdin", str(conf)], input=include, check=True)
+        proxy_file(conf, include)
     try:
         sp.run(NGINX + ["-t"], check=True)
         sp.run(NGINX + ["-s", "reload"], check=True)
