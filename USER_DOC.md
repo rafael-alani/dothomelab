@@ -140,6 +140,13 @@ apart, so at most 37 fit in that window. Both weekly quota and any reported
 five-hour quota must have **more than 20% left**. A run can cross that
 threshold. A five-hour reset alone never triggers work.
 
+For an [authorized live test](hosts/codex-dev/hermes/README.md#scheduled-acceptance-with-a-live-allowance),
+the scheduler can take its first Codex card early. After a successful
+test, Deep research works from the standing goal when it reaches the
+original questions at priorities 1 and 2, saving them for that week's
+automatic window while surplus remains. Raise priority above 2 to make
+one available to Deep research again. New cards are unaffected.
+
 Spare results stay in Kanban, the goal chat and the library. Hermes
 does not redeem saved resets or buy credits.
 Checks require machine capacity and provider permission. The provider

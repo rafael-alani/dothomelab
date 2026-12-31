@@ -6,6 +6,7 @@ import json
 import math
 import os
 from pathlib import Path
+import stat
 import subprocess
 import sys
 import time
@@ -19,6 +20,42 @@ MAX_STARTS = 1 + (quota.EARLIEST - quota.LATEST) // INTERVAL
 HEADROOM = Path("/run/hermes/headroom.json")
 STATE = Path("/opt/data/burn")
 ROUTES = ("codex", "gemini")
+WINDOW_OWNER = 0
+
+
+def record(decision, route=None, reading=None):
+    """Keep a bounded history of gate decisions. Never log provider diagnostics."""
+    event = dict(at=int(time.time()), decision=decision, route=route)
+    if reading:
+        event.update({k: reading[k] for k in ("reset", "left", "session_left")})
+    path = STATE / "automatic.jsonl"
+    try:
+        if path.is_symlink():
+            return
+        if path.is_file() and path.stat().st_size >= 256 * 1024:
+            path.replace(STATE / "automatic.previous.jsonl")
+        flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW | os.O_NONBLOCK
+        with os.fdopen(os.open(path, flags, 0o600), "a") as out:
+            info = os.fstat(out.fileno())
+            if stat.S_ISREG(info.st_mode) and info.st_nlink == 1:
+                out.write(json.dumps(event, allow_nan=False) + "\n")
+    except OSError:
+        pass  # Diagnostics cannot change admission or verification.
+
+
+def first_window(reset, now):
+    """VM root may move just slot 1 earlier for one scheduled acceptance check."""
+    path = HEADROOM.with_name("codex-first-window")
+    try:
+        with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as f:
+            info = os.fstat(f.fileno())
+            return (stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and info.st_size <= 32
+                    and info.st_uid == WINDOW_OWNER and not info.st_mode & 0o022
+                    and 0 <= now - info.st_mtime < INTERVAL
+                    and f.read(32).strip() == str(reset).encode()
+                    and next_grant("codex", reset) == Grant(reset, "codex", 1))
+    except OSError:
+        return False
 
 
 def capacity():
@@ -47,10 +84,33 @@ def _probe(*args):
 
 
 def balance():
-    return json.loads(_probe("--balance").stdout)
+    reading = json.loads(_probe("--balance").stdout)
+    quota.require(isinstance(reading, dict)
+                  and set(reading) == {"reset", "left", "session_reset", "session_left"}
+                  and type(reading["reset"]) is int and 0 < reading["reset"] - time.time() <= quota.WEEK)
+    quota.number(reading["left"], 100)
+    if reading["session_left"] is not None:
+        quota.number(reading["session_left"], 100)
+        quota.require(type(reading["session_reset"]) is int
+                      and 0 < reading["session_reset"] - time.time() <= quota.SESSION)
+    else:
+        quota.require(reading["session_reset"] is None)
+    return reading
 
 
-def usage(route):
+def usage(route, *, verify=False):
+    if route == "codex":
+        reading = balance()  # The isolated probe already validated the raw API windows.
+        now = time.time()
+        reset = reading["reset"]
+        if verify:
+            record("postcheck", route, reading)
+            return reset  # Compare even when out of window or below the reserve.
+        reason = quota.decision(reading, now)
+        if reason == "too_early" and first_window(reset, now):
+            reason = "first_window"
+        record(reason, route, reading)
+        return reset if reason in ("eligible", "first_window") else None
     reset = int(_probe("--probe", route).stdout)
     if reset == 0:  # Valid reading, currently outside the time or reserve limits.
         return None
@@ -83,25 +143,30 @@ class Grant:
         # reading passes (e.g. after a five-hour reset). An unknown reading
         # or interrupted job leaves the claim unverified, blocking this reset.
         try:
-            reset = usage(self.route)
-            if success and reset in (None, self.reset) and opted_in(self.route):
+            reset = usage(self.route, verify=True)
+            same = reset == self.reset or (self.route == "gemini" and reset is None)
+            if success and same and opted_in(self.route):
                 self.write("verified")
+                record("verified", self.route)
+                return
         except (OSError, ValueError, subprocess.SubprocessError):
             pass
+        record("unverified", self.route)
 
 
 def next_grant(route, reset):
     # Existing numbered claims and legacy capacity-report claims survive upgrades.
-    if (STATE / f"{route}-{reset}.claim").exists():
+    legacy = STATE / f"{route}-{reset}.claim"
+    if legacy.exists() or legacy.is_symlink():
         return None
     for slot in range(1, MAX_STARTS + 1):
         grant = Grant(reset, route, slot)
         claim = grant.path("claim")
         if claim.is_symlink():
             return None
-        if not claim.exists():
-            return grant
         verified = grant.path("verified")
+        if not claim.exists():
+            return None if verified.exists() or verified.is_symlink() else grant
         if (not claim.is_file() or not verified.is_file() or verified.is_symlink()
                 or not verified.read_text().strip().isdigit()
                 or time.time() - claim.stat().st_mtime < INTERVAL):
@@ -112,8 +177,10 @@ def next_grant(route, reset):
 def available():
     try:
         if not capacity():
+            record("capacity")
             return None
     except (OSError, KeyError, TypeError, ValueError, OverflowError):
+        record("capacity")
         return None
     from research import demand
     if request := demand.active():
@@ -124,9 +191,14 @@ def available():
             if not opted_in(route):
                 continue
             reset = usage(route)
-            if reset and (grant := next_grant(route, reset)):
-                grants.append(grant)
+            if reset:
+                grant = next_grant(route, reset)
+                if grant:
+                    grants.append(grant)
+                else:
+                    record("ledger_blocked", route)
         except (OSError, ValueError, subprocess.SubprocessError):
+            record("unavailable", route)
             continue
     return min(grants, default=None)
 

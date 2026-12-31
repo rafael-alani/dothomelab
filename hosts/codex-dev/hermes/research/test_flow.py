@@ -203,6 +203,33 @@ class CycleTests(unittest.TestCase):
         self.usage.assert_not_called()
         self.assertIn("Discuss the baseline?", self.db.messages.read_transcript(self.sid)[-1].content)
 
+    def test_keep_low_priority_seed_questions_for_tested_reset_only(self):
+        f = self.f
+        reset = int(time.time()) + 6 * 86400
+        grant = f.burn.Grant(reset, "codex", 1)
+        grant.write("claim")
+        grant.write("verified")
+        old = time.time() - 901
+        os.utime(grant.path("claim"), (old, old))
+        job = dict(enabled=True, state="scheduled")
+        reading = dict(reset=reset, left=82, session_left=None, session_reset=None)
+        with patch("cron.jobs.get_job", return_value=job), patch.object(f.burn, "balance", return_value=reading):
+            c = self.begin("A")
+            self.assertFalse(c.direct)
+            self.assertNotIn("Question A", c.context)
+            c.finish("Goal-based comparison")
+            self.assertEqual(f.board.peek().title, "Question A")
+            with patch.dict(reading, reset=reset + 600):
+                self.assertFalse(f.keep_for_spare(f.board.peek()))
+            with patch.dict(job, state="paused"):
+                self.assertFalse(f.keep_for_spare(f.board.peek()))
+            with patch.dict(reading, left=20):
+                self.assertFalse(f.keep_for_spare(f.board.peek()))
+            with f.board._open() as (db, _):
+                f.board.kb.edit_task(db, f.board.kb.list_tasks(db, status="ready")[0].id, priority=10)
+            self.assertFalse(f.keep_for_spare(f.board.peek()))
+            self.assertTrue(self.begin().direct)
+
     def test_unresolved(self):
         c = self.begin("A")
         c.finish("[OPEN] Missing control. https://arxiv.org/abs/2501.09747")

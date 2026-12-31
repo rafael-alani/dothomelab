@@ -15,6 +15,11 @@ RESET = NOW + 7200
 FIRST = burn.Grant(RESET, "codex", 1)
 
 
+def snapshot(reset=RESET, left=80, short=None):
+    return json.dumps(dict(reset=reset, left=left, session_left=short,
+                           session_reset=NOW + 100 if short is not None else None)).encode()
+
+
 class BurnTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -30,7 +35,7 @@ class BurnTest(unittest.TestCase):
         command = patch.object(burn.subprocess, "run")
         self.probe = command.start()
         self.addCleanup(command.stop)
-        self.probe.return_value.stdout = f"{RESET}\n".encode()
+        self.probe.return_value.stdout = snapshot()
         self.metrics = dict(host_free_gib=16, vm_free_gib=2, ssd_free_gib=90, busy=False)
         self.headroom()
 
@@ -40,6 +45,94 @@ class BurnTest(unittest.TestCase):
 
     def consent(self, route="codex", value="included-only"):
         (burn.STATE / f"{route}.included").write_text(value + "\n")
+
+    def test_scheduled_first_slot_uses_real_limits_and_existing_ledger(self):
+        self.consent()
+        reset = NOW + 6 * 86400
+        marker = burn.HEADROOM.with_name("codex-first-window")
+        status = dict(reset=reset, left=96, session_left=None, session_reset=None)
+        with patch.object(burn, "balance", return_value=status):
+            self.assertIsNone(burn.available())
+            marker.write_text(str(reset))
+            marker.chmod(0o644)
+            os.utime(marker, (NOW, NOW))
+            with patch.object(burn, "WINDOW_OWNER", marker.stat().st_uid):
+                grant = burn.available()
+                self.assertEqual(grant, burn.Grant(reset, "codex", 1))
+                self.assertFalse(grant.path("claim").exists())
+                for key in ("left", "session_left"):
+                    with patch.dict(status, {key: 20}), self.assertRaises(ValueError):
+                        grant.recheck()
+                with patch.dict(status, reset=reset + 60), self.assertRaises(ValueError):
+                    grant.recheck()
+                grant.recheck()
+                grant.write("claim")
+                os.utime(grant.path("claim"), (NOW - 901, NOW - 901))
+                grant.complete(True)
+                self.assertTrue(grant.path("verified").is_file())
+                self.assertIsNone(burn.available())
+                later = reset - 36000
+                with patch.object(burn.time, "time", return_value=later):
+                    os.utime(burn.HEADROOM, (later, later))
+                    self.assertEqual(burn.available(), burn.Grant(reset, "codex", 2))
+        self.assertFalse((burn.STATE / "on-demand.json").exists())
+
+    def test_first_window_is_short_lived_and_trusted(self):
+        self.consent()
+        reset = NOW + 6 * 86400
+        marker = burn.HEADROOM.with_name("codex-first-window")
+        marker.write_text(str(reset))
+        uid = marker.stat().st_uid
+        status = dict(reset=reset, left=96, session_left=None, session_reset=None)
+        with patch.object(burn, "balance", return_value=status):
+            for mode, owner, age in ((0o666, uid, 0), (0o644, uid + 1, 0),
+                                     (0o644, uid, -1), (0o644, uid, 901)):
+                marker.chmod(mode)
+                os.utime(marker, (NOW - age, NOW - age))
+                with patch.object(burn, "WINDOW_OWNER", owner):
+                    self.assertIsNone(burn.available())
+            target = marker.rename(marker.with_suffix(".other"))
+            os.utime(target, (NOW, NOW))
+            marker.symlink_to(target)
+            with patch.object(burn, "WINDOW_OWNER", uid):
+                self.assertIsNone(burn.available())
+                marker.unlink()
+                marker.write_text(str(reset).ljust(32) + "trailing")
+                os.utime(marker, (NOW, NOW))
+                self.assertIsNone(burn.available())
+
+    def test_orphan_verification_cannot_authorize_work(self):
+        self.consent()
+        receipt = FIRST.path("verified")
+        FIRST.write("verified")
+        self.assertIsNone(burn.available())
+        receipt.unlink()
+        receipt.symlink_to(FIRST.path("claim"))
+        self.assertIsNone(burn.available())
+
+    def test_ineligible_new_reset_never_verifies_previous_work(self):
+        self.consent()
+        FIRST.write("claim")
+        self.probe.return_value.stdout = snapshot(RESET + 6 * 86400, left=10)
+        FIRST.complete(True)
+        self.assertFalse(FIRST.path("verified").exists())
+
+    def test_gate_records_timing_reserve_probe_and_capacity_skips(self):
+        self.consent()
+        with patch.object(burn, "balance", return_value=dict(
+                reset=NOW + 86400, left=80, session_left=None, session_reset=None)):
+            self.assertIsNone(burn.available())
+        with patch.object(burn, "balance", return_value=dict(
+                reset=RESET, left=20, session_left=None, session_reset=None)):
+            self.assertIsNone(burn.available())
+        with patch.object(burn, "balance", side_effect=ValueError("private diagnostic")):
+            self.assertIsNone(burn.available())
+        self.headroom(age=301)
+        self.assertIsNone(burn.available())
+        history = (burn.STATE / "automatic.jsonl").read_text()
+        self.assertNotIn("private diagnostic", history)
+        self.assertEqual([json.loads(line)["decision"] for line in history.splitlines()],
+                         ["too_early", "reserve", "unavailable", "capacity"])
 
     def test_capacity_fails_closed(self):
         self.consent()
@@ -76,6 +169,7 @@ class BurnTest(unittest.TestCase):
         self.assertIsNone(burn.available())
         self.probe.assert_not_called()
         self.consent("gemini")
+        self.probe.return_value.stdout = str(RESET).encode()
         self.assertEqual(burn.available(), burn.Grant(RESET, "gemini", 1))
         self.probe.assert_called_once()
         self.assertEqual(self.probe.call_args.args[0][-2:], ["--probe", "gemini"])
@@ -92,7 +186,7 @@ class BurnTest(unittest.TestCase):
         os.environ.update(HOME="/other", HERMES_HOME="/other", PYTHONPATH="/other")
         self.assertEqual(burn.usage("codex"), RESET)
         command = self.probe.call_args.args[0]
-        self.assertEqual(command[-2:], ["--probe", "codex"])
+        self.assertEqual(command[-1], "--balance")
         options = self.probe.call_args.kwargs
         self.assertEqual(options["env"]["HERMES_HOME"], "/opt/data")
         self.assertEqual(options["env"]["HOME"], "/opt/data")
@@ -100,14 +194,15 @@ class BurnTest(unittest.TestCase):
         self.assertEqual(options["stdin"], subprocess.DEVNULL)
         self.assertTrue(options["check"] and options["capture_output"])
         self.assertEqual(os.environ["HOME"], "/other")
-        self.probe.return_value.stdout = b"0"
-        self.assertIsNone(burn.usage("codex"))
-        for value in (-1, NOW + 2999, NOW + 36001):
-            self.probe.return_value.stdout = str(value).encode()
+        for value in (NOW + 2999, NOW + 36001):
+            self.probe.return_value.stdout = snapshot(value)
+            self.assertIsNone(burn.usage("codex"))
+        for value in (-1, NOW + burn.quota.WEEK + 1):
+            self.probe.return_value.stdout = snapshot(value)
             with self.assertRaises(ValueError):
                 burn.usage("codex")
         for value in (NOW + 3000, NOW + 36000):
-            self.probe.return_value.stdout = str(value).encode()
+            self.probe.return_value.stdout = snapshot(value)
             self.assertEqual(burn.usage("codex"), value)
 
     def test_cli_cannot_dispatch_or_probe_other_routes(self):
@@ -131,7 +226,7 @@ class BurnTest(unittest.TestCase):
         self.consent()
         (burn.STATE / f"codex-{RESET}.claim").touch()
         self.assertIsNone(burn.available())
-        self.probe.return_value.stdout = str(RESET + 100).encode()
+        self.probe.return_value.stdout = snapshot(RESET + 100)
         self.assertEqual(burn.available(), burn.Grant(RESET + 100, "codex", 1))
 
     def test_all_starts_require_postcheck_and_fifteen_minutes(self):
@@ -162,7 +257,7 @@ class BurnTest(unittest.TestCase):
         # Constant surplus can advance the whole queue. A new weekly period
         # gets a fresh sequence even with last week's claims still on disk.
         reset = NOW + 36000
-        self.probe.return_value.stdout = str(reset).encode()
+        self.probe.return_value.stdout = snapshot(reset)
         for slot in range(1, 38):
             now = NOW + (slot - 1) * 900
             with patch.object(burn.time, "time", return_value=now):
@@ -176,7 +271,7 @@ class BurnTest(unittest.TestCase):
                 self.assertIsNone(burn.available())
         self.assertIsNone(burn.next_grant("codex", reset))
         next_week = NOW + 7 * 86400
-        self.probe.return_value.stdout = str(reset + 7 * 86400).encode()
+        self.probe.return_value.stdout = snapshot(reset + 7 * 86400)
         with patch.object(burn.time, "time", return_value=next_week):
             os.utime(burn.HEADROOM, (next_week, next_week))
             self.assertEqual(burn.available(), burn.Grant(reset + 7 * 86400, "codex", 1))
@@ -189,8 +284,7 @@ class BurnTest(unittest.TestCase):
         reset = NOW + 18000
 
         def read_limits(*args, **kwargs):
-            epoch = burn.quota.gate([(burn.quota.WEEK, left, reset)], burn.time.time(), weekly_only=True)
-            return subprocess.CompletedProcess([], 0, stdout=str(epoch or 0).encode())
+            return subprocess.CompletedProcess([], 0, stdout=snapshot(reset, left))
 
         self.probe.side_effect = read_limits
         for slot in range(1, 10):
@@ -213,10 +307,10 @@ class BurnTest(unittest.TestCase):
         self.consent()
         FIRST.write("claim")
         os.utime(FIRST.path("claim"), (NOW - 900, NOW - 900))
-        self.probe.return_value.stdout = b"0"
+        self.probe.return_value.stdout = snapshot(short=20)
         FIRST.complete(True)
         self.assertIsNone(burn.available())
-        self.probe.return_value.stdout = str(RESET).encode()
+        self.probe.return_value.stdout = snapshot()
         self.assertEqual(burn.available(), burn.Grant(RESET, "codex", 2))
 
     def test_require_complete_regular_verification(self):

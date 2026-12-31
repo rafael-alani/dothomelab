@@ -73,12 +73,41 @@ permission for one provider.
   spending for that provider and weekly reset. Each new weekly reset has
   separate accounting. Unused opportunities expire. Keep the claim and
   verification records in `/opt/data/burn`.
+- Check `/opt/data/burn/automatic.jsonl` for timestamped decisions. A silent
+  Routine marked successful may have skipped every model call. The history
+  records Codex reset epochs, percentages and outcomes without provider
+  responses or card text. A single check can write several entries as it
+  revalidates the reading. The prior 256 KiB segment is kept alongside it.
+  Only a matching claim, verification, sourced note and board update prove
+  completed work. A reset that moves early can bypass the entire window.
 - Codex uses `gpt-6-sol` with 12 iterations and an interrupt after 480 seconds.
   Background review can add time and quota. [Gemini](research/gemini.py)
   requires authenticated `agy` with included usage. It receives a short
   question, objective and up to two matching arXiv abstracts. The review
   must cite a supplied source and quote a matching passage. This establishes
   abstract-level evidence only. Neither path uses a fallback model.
+
+#### Scheduled acceptance with a live allowance
+
+Only with explicit permission to use existing quota, VM root can open
+the first Codex slot early for one weekly reset. Confirm no request is
+active, the ledger is empty for that reset and a real question is Ready.
+Use the validated weekly reset epoch as the sole content of a new regular
+file `/run/hermes116/codex-first-window` on VM116, owned by root with mode
+0644. It is read-only inside the gateway. Create it less than 15 minutes
+before a scheduled check. It expires after 15 minutes, on a changed reset
+or at the first claim. Remove that exact temporary file after the check.
+Do not invoke a Routine or a model directly. The early slot counts toward
+the same 37 starts. All capacity, consent, quota floors, goals, provider,
+queue and verification rules apply. Even an out-of-window postcheck must
+match the original Codex reset.
+
+For that tested reset only, a verified early run lets Deep research leave
+the original seed questions at priorities 1 and 2 for the regular window.
+It uses the standing goal while the Spare routine and goals are active,
+Codex still has surplus and another slot is available. Raising priority
+above 2 or pausing Spare releases a question back to daily selection.
+No card status is changed by the reservation.
 
 ### Manual Codex research
 

@@ -2,12 +2,37 @@
 from datetime import datetime
 import json
 import re
+import subprocess
 import threading
+import time
 from zoneinfo import ZoneInfo
 
 import burn
 import quota
 from . import board, demand, direction, enroll, plugin
+
+
+def keep_for_spare(task):
+    """Keep the two lowest seeded priorities for the reset that passed an early check."""
+    from cron.jobs import get_job
+
+    if not (task and task.assignee == board.QUEUE and task.priority in (1, 2)
+            and (task.idempotency_key or "").startswith("research:seed:")):
+        return False
+    try:
+        job = get_job(enroll.bindings()[enroll.SPARE])
+        if not (job and job.get("enabled") and job.get("state") == "scheduled"
+                and not job.get("paused_at") and direction.read(True) and burn.opted_in("codex")):
+            return False
+        reading = burn.balance()
+        reset = reading["reset"]
+        first = burn.Grant(reset, "codex", 1)
+        return (quota.decision(reading, time.time()) in ("too_early", "eligible")
+                and first.path("claim").is_file()
+                and first.path("claim").stat().st_mtime < reset - quota.EARLIEST
+                and (upcoming := burn.next_grant("codex", reset)) is not None and upcoming.slot > 1)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return False  # A missed or unverifiable test never holds up the daily routine.
 
 
 class Cycle:
@@ -30,17 +55,24 @@ class Cycle:
         self.goal = direction.read(True) if self.spare and main else main
         if not self.goal:
             if self.spare:
+                burn.record("goal_inactive")
                 demand.stop("A Researcher Goal is paused or complete.")
             return False
         self.candidate = board.peek()
+        held = self.kind == "Deep research" and keep_for_spare(self.candidate)
+        if held:
+            self.candidate = None
+            burn.record("saved_for_reset", "codex")
         if self.spare:
             if not self.candidate:
+                burn.record("queue_empty")
                 demand.stop("No eligible Ready cards remain.")
                 return False
             self._pin(setup, config)
             try:
                 self.lock = burn.lock()
             except BlockingIOError:
+                burn.record("busy")
                 return False
             self.grant = burn.available()
             if not self.grant:
@@ -62,8 +94,12 @@ class Cycle:
         if self.direct:
             self.task = board.claim(self.candidate, main[0])
         else:
-            body = ("Priority at start: " + self.candidate.id if self.candidate
-                    else "No Ready cards. Work from the active Goal.")
+            if self.candidate:
+                body = "Priority at start: " + self.candidate.id
+            elif held:
+                body = "Remaining questions reserved for Spare research. Work from the active Goal."
+            else:
+                body = "No Ready cards. Work from the active Goal."
             self.task = board.start_run(self.day + " · " + self.job["name"], body, main[0], self.key)
         if not self.task:
             return False
@@ -74,6 +110,8 @@ class Cycle:
             + "\nUse this live priority over older backlog ordering. Respect the Routine's scope. "
               "If there is no Ready card, use the Goal and do not reopen held or finished cards. "
               "The scheduler posts the result to Kanban and the Goal. Do not edit them yourself.")
+        if held:
+            self.context += "\nUse the active Goal. Leave the remaining Ready questions for Spare research."
         if self.direct:
             self.context += (
                 "\nAddress the selected question. Return a concise finding, limitation, next test "

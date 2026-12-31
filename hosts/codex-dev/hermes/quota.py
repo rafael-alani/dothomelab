@@ -45,12 +45,18 @@ def _readings(windows, now, weekly_only=False):
     return dict(reset=reset, left=left, session_reset=session_reset, session_left=session_left)
 
 
-def _eligible(readings, now):
+def decision(readings, now):
     short = readings["session_left"]
     if readings["left"] <= RESERVE_PERCENT or (short is not None and short <= RESERVE_PERCENT):
-        return None
-    reset = readings["reset"]
-    return int(reset) if LATEST <= reset - now <= EARLIEST else None
+        return "reserve"
+    remaining = readings["reset"] - now
+    if remaining < LATEST:
+        return "too_late"
+    return "too_early" if remaining > EARLIEST else "eligible"
+
+
+def _eligible(readings, now):
+    return int(readings["reset"]) if decision(readings, now) == "eligible" else None
 
 
 def gate(windows, now, weekly_only=False):
