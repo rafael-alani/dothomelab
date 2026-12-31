@@ -1,5 +1,36 @@
 # Project status
 
+Verified **2026-12-31**, [automatic Spare research](../hosts/codex-dev/hermes/README.md#scheduled-acceptance-with-a-live-allowance).
+VM116 gateway `30782d0` ran the native 12:32 Europe/Amsterdam check against
+the current Codex allowance. VM root opened the first slot early for this
+reset only. The scheduler selected the highest-priority Ready card, then
+saved a sourced partial finding, posted it to Kanban and the pinned Goal
+and parked the card for review. Its claim and verification were 89 seconds
+apart. Three Ready cards remained. No manual request or reset was used.
+
+The session ledger recorded eight research and three background-review
+calls, 46,730 input tokens, 2,531 output tokens and 336,497 cached input tokens.
+Weekly quota showed 95% left at admission and postcheck. The percentage
+cannot establish this job's exact share of usage. After removal of the
+temporary file, the 12:47 scheduled check reported 94% left and `too_early`.
+No second session started. After cooldown the ledger allowed slot 2.
+Read-only checks confirmed Deep research could take priority 3 while
+priorities 2 and 1 remained reserved for that reset. The normal pre-reset
+window and multiple consecutive starts were tested with fixtures only.
+Older silent skips contain no quota decisions, so their cause is unverified.
+
+The 88 local checks passed. The pinned image also passed the 61 scheduler,
+board, Goal and quota tests. Both SQLite checks, private login, socket,
+session revocation and all Admin tile layouts passed. The PVE sampler
+remains on `8b4f085` and ingress on `0b7026a`. Only the gateway and
+ingress remained in the project. The operator retains `73ee8b4` for
+[gateway rollback](../hosts/codex-dev/hermes/README.md#execution-and-rollback)
+until replacement recovery is verified and retirement is authorized.
+Rollback preserves the personal data and receipts and cannot recover quota.
+Staging Homarr matched. All 35 shared probes and 43 scrape targets were up.
+Pulse saw VM116 online without per-container Hermes coverage. Its fleet
+check still lacked command support on Servarr and Staging.
+
 Verified **2026-12-26**, [manual Codex research](../USER_DOC.md#start-a-limited-codex-research-session).
 VM116 gateway `73ee8b4` registered the Researcher owner command. The
 installed command dispatcher and `hermes-research status` returned the
